@@ -44,18 +44,25 @@ fn render_help(area: Rect, buf: &mut Buffer) {
         Line::from("  Esc  Close / Cancel"),
         Line::from(""),
         Line::from(vec![Span::styled("Sentences", theme::title_style())]),
-        Line::from("  j / k / g / G  Navigate    Enter  View attempt"),
-        Line::from("  a  Add    e  Edit    d  Delete    r  Run pipeline"),
-        Line::from("  R  Run all    Ctrl+J / Ctrl+K  Reorder"),
+        Line::from("  j/k/g/G  Navigate    Enter  View attempt    Tab  Switch focus"),
+        Line::from("  a  Add    e  Edit    c  Cycle speaker    d  Delete"),
+        Line::from("  r  Run pipeline    R  Run all    Ctrl+J/K  Reorder"),
         Line::from(""),
         Line::from(vec![Span::styled("Attempt", theme::title_style())]),
-        Line::from("  j / k  Navigate candidates    [1-9] / P  Preview span"),
+        Line::from("  j/k  Navigate candidates    [1-9]/P  Preview span"),
         Line::from("  n  New attempt    s  Select    x  Delete"),
-        Line::from("  ←/→  Prev/Next attempt    Tab  Back to sentences"),
+        Line::from("  Left/Right  Prev/Next attempt    Tab  Back to sentences"),
         Line::from(""),
-        Line::from(vec![Span::styled("Players", theme::title_style())]),
-        Line::from("  Space    Pause/Play    s    Stop    ←/→    Seek"),
-        Line::from("  ↑/↓      Volume"),
+        Line::from(vec![Span::styled("Sources (F2)", theme::title_style())]),
+        Line::from("  a  Add    u  URL    c  Assign speaker    i  Index    z  Diarize"),
+        Line::from("  d  Delete    r  Rename"),
+        Line::from(""),
+        Line::from(vec![Span::styled("Speakers (F3)", theme::title_style())]),
+        Line::from("  a  Add    c  Clone    d  Delete"),
+        Line::from(""),
+        Line::from(vec![Span::styled("Playback", theme::title_style())]),
+        Line::from("  Space  Pause/Play    s  Stop    Left/Right  Seek"),
+        Line::from("  Up/Down  Volume"),
     ];
 
     let para = Paragraph::new(lines);
@@ -114,7 +121,7 @@ fn render_sources(area: Rect, buf: &mut Buffer, app: &App) {
         1,
     );
     let hint = Line::from(vec![Span::styled(
-        "[a] add  [u] url  [d] delete  [r] rename  [i] index  [z] diarize",
+        "[a] add  [u] url  [c] assign  [d] delete  [r] rename  [i] index  [z] diarize",
         theme::dim_style(),
     )]);
     Paragraph::new(hint).render(hint_area, buf);

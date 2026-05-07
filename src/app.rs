@@ -391,9 +391,12 @@ impl App {
             None => self.data_dir.join("project.json"),
         };
         self.project.save(&path)?;
-        self.project_path = Some(path);
+        self.project_path = Some(path.clone());
         self.dirty = false;
-        self.flash("Project saved", FlashLevel::Success);
+        self.flash(
+            &format!("Saved: {}", path.display()),
+            FlashLevel::Success,
+        );
         Ok(())
     }
 

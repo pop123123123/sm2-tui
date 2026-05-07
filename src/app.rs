@@ -340,6 +340,31 @@ impl App {
         }
     }
 
+    pub fn sync_speakers_from_db(&mut self) {
+        let db_path = self.data_dir.join("index.db");
+        if !db_path.exists() {
+            return;
+        }
+        if let Ok(db) = crate::db::Db::open(&db_path) {
+            if let Ok(db_speakers) = db.list_speakers() {
+                for row in db_speakers {
+                    if !self
+                        .project
+                        .speakers
+                        .iter()
+                        .any(|s| s.speaker_id == row.id)
+                    {
+                        self.project.speakers.push(ProjectSpeaker {
+                            speaker_id: row.id,
+                            label: row.label,
+                            ref_wav_path: row.ref_wav_path,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Sentence status
     // -----------------------------------------------------------------------
@@ -407,6 +432,7 @@ impl App {
         self.project_path = Some(path.to_path_buf());
         self.dirty = false;
         self.sync_list_states();
+        self.sync_speakers_from_db();
         self.flash("Project loaded", FlashLevel::Success);
 
         for sentence in &self.project.sentences {
@@ -1120,6 +1146,7 @@ impl App {
                                 self.project.sources.push(source);
                                 self.dirty = true;
                                 self.sync_list_states();
+                                self.sync_speakers_from_db();
                                 self.flash(
                                     &format!("Added source: {}", label),
                                     FlashLevel::Success,
@@ -1137,6 +1164,7 @@ impl App {
                                     }
                                     self.dirty = true;
                                     self.flash("Indexing complete", FlashLevel::Success);
+                                    self.sync_speakers_from_db();
                                 }
                             }
                             "diarize" => {
@@ -1151,6 +1179,7 @@ impl App {
                                     }
                                     self.dirty = true;
                                     self.flash("Diarization complete", FlashLevel::Success);
+                                    self.sync_speakers_from_db();
                                 }
                             }
                             "clone" => {
@@ -1169,6 +1198,7 @@ impl App {
                                     }
                                     self.dirty = true;
                                     self.flash("Clone complete", FlashLevel::Success);
+                                    self.sync_speakers_from_db();
                                 }
                             }
                             _ => {}
@@ -1765,6 +1795,36 @@ impl App {
                             ref_wav: None,
                         });
                         self.flash("Cloning speaker...", FlashLevel::Info);
+                    }
+                }
+                Action::PreviewSpeaker => {
+                    if let Some(idx) = self.speaker_list_state.selected() {
+                        if let Some(spk) = self.project.speakers.get(idx) {
+                            if let Some(ref path) = spk.ref_wav_path {
+                                if std::path::Path::new(path).exists() {
+                                    match crate::player::MpvHandle::play(
+                                        std::path::Path::new(path),
+                                    ) {
+                                        Ok(handle) => {
+                                            self.mpv = Some(handle);
+                                        }
+                                        Err(e) => {
+                                            self.flash(
+                                                &format!("Preview failed: {}", e),
+                                                FlashLevel::Error,
+                                            );
+                                        }
+                                    }
+                                } else {
+                                    self.flash(
+                                        "No reference clip file found",
+                                        FlashLevel::Error,
+                                    );
+                                }
+                            } else {
+                                self.flash("No reference clip", FlashLevel::Info);
+                            }
+                        }
                     }
                 }
                 Action::Back => self.modal = None,

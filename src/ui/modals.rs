@@ -158,11 +158,24 @@ fn render_speakers(area: Rect, buf: &mut Buffer, app: &App) {
                 " "
             };
             let ref_status = if s.ref_wav_path.is_some() {
-                "[cloned]"
+                "[ref]"
             } else {
                 "[no ref]"
             };
-            let text = format!("{}{}  {}  {}", idx, i + 1, s.label, ref_status,);
+            let n_sources = app
+                .project
+                .sources
+                .iter()
+                .filter(|src| src.speaker_id == s.speaker_id)
+                .count();
+            let text = format!(
+                "{}{}  {:<20}  {}src  {}",
+                idx,
+                i + 1,
+                s.label,
+                n_sources,
+                ref_status,
+            );
             ListItem::new(text)
         })
         .collect();
@@ -180,7 +193,7 @@ fn render_speakers(area: Rect, buf: &mut Buffer, app: &App) {
         1,
     );
     let hint = Line::from(vec![Span::styled(
-        "[a] add  [c] clone  [d] delete",
+        "[a] add  [c] clone  [d] delete  [p] preview",
         theme::dim_style(),
     )]);
     Paragraph::new(hint).render(hint_area, buf);

@@ -141,7 +141,19 @@ impl Db {
         Ok(count > 0)
     }
 
-    pub fn speaker_frame_count(&self, _speaker_id: i64) -> Result<u64> {
-        Ok(0)
+    pub fn speaker_frame_count(&self, speaker_id: i64) -> Result<u64> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT COUNT(*) FROM spans WHERE speaker_id = ?1")?;
+        let count: i64 = stmt.query_row([speaker_id], |row| row.get(0))?;
+        Ok(count as u64)
+    }
+
+    pub fn speaker_source_count(&self, speaker_id: i64) -> Result<u64> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT COUNT(DISTINCT source_id) FROM spans WHERE speaker_id = ?1")?;
+        let count: i64 = stmt.query_row([speaker_id], |row| row.get(0))?;
+        Ok(count as u64)
     }
 }

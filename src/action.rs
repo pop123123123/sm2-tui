@@ -74,6 +74,7 @@ pub enum Action {
     AddSpeaker,
     CloneSpeaker,
     DeleteSpeaker,
+    PreviewSpeaker,
 
     Decrease,
     Increase,
@@ -237,6 +238,7 @@ fn speakers_modal_key(key: &KeyEvent) -> Option<Action> {
         KeyCode::Char('a') => Some(Action::AddSpeaker),
         KeyCode::Char('c') => Some(Action::CloneSpeaker),
         KeyCode::Char('d') => Some(Action::DeleteSpeaker),
+        KeyCode::Char('p') => Some(Action::PreviewSpeaker),
         _ => None,
     }
 }

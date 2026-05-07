@@ -42,7 +42,7 @@ pub enum BackendCmd {
     RunIndex {
         task_id: u64,
         source_id: i64,
-        speaker_id: i64,
+        speaker_label: String,
     },
     RunClone {
         task_id: u64,
@@ -292,16 +292,15 @@ async fn run_backend_loop(
                         BackendCmd::RunIndex {
                             task_id,
                             source_id,
-                            speaker_id,
+                            speaker_label,
                         } => {
                             let source_id_s = source_id.to_string();
-                            let speaker_id_s = speaker_id.to_string();
                             let args = vec![
                                 "index",
                                 "--source-id",
                                 &source_id_s,
                                 "--speaker",
-                                &speaker_id_s,
+                                &speaker_label,
                                 "--json",
                                 "--progress",
                             ];
@@ -457,6 +456,7 @@ async fn run_command(
     let stderr_handle = tokio::spawn(async move {
         let reader = tokio::io::BufReader::new(stderr);
         let mut lines = reader.lines();
+        let mut last_stderr_line = String::new();
         while let Ok(Some(line)) = lines.next_line().await {
             if let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) {
                 let event_type = event["event"].as_str().unwrap_or("");
@@ -498,13 +498,16 @@ async fn run_command(
                     }
                     _ => {}
                 }
+            } else {
+                last_stderr_line = line;
             }
         }
+        last_stderr_line
     });
 
     // Wait for completion
     let status = child.wait().await?;
-    let _ = stderr_handle.await;
+    let last_stderr = stderr_handle.await.unwrap_or_default();
     let stdout_result = stdout_handle.await?;
 
     if status.success() {
@@ -530,10 +533,21 @@ async fn run_command(
             });
         }
     } else {
+        let parsed: serde_json::Value = serde_json::from_str(&stdout_result).unwrap_or(
+            serde_json::json!({"ok": false, "error": "", "code": "INTERNAL"}),
+        );
+        let detail = parsed["error"].as_str().unwrap_or("");
+        let mut msg = format!("Process exited with status: {}", status);
+        if !detail.is_empty() {
+            msg = format!("{} — {}", msg, detail);
+        }
+        if !last_stderr.is_empty() {
+            msg = format!("{} [stderr: {}]", msg, last_stderr);
+        }
         let _ = event_tx.send(BackendEvent::TaskError {
             task_id,
             code: "INTERNAL".to_string(),
-            message: format!("Process exited with status: {}", status),
+            message: msg,
         });
     }
 
@@ -584,11 +598,21 @@ async fn run_command_no_progress(
             });
         }
     } else {
+        let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
+        let parsed: serde_json::Value = serde_json::from_str(stdout.trim()).unwrap_or_default();
+        let detail = parsed["error"].as_str().unwrap_or("");
+        let mut msg = stderr.trim().to_string();
+        if msg.is_empty() && !detail.is_empty() {
+            msg = detail.to_string();
+        }
+        if msg.is_empty() {
+            msg = format!("Process exited with status: {}", output.status);
+        }
         let _ = event_tx.send(BackendEvent::TaskError {
             task_id,
             code: "INTERNAL".to_string(),
-            message: stderr.trim().to_string(),
+            message: msg,
         });
     }
 

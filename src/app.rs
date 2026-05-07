@@ -41,7 +41,7 @@ pub struct App {
     pub span_list_state: ListState,
 
     pub backend: Backend,
-    backend_cmd_tx: tokio::sync::mpsc::UnboundedSender<BackendCmd>,
+    pub backend_cmd_tx: tokio::sync::mpsc::UnboundedSender<BackendCmd>,
     pub active_tasks: HashMap<u64, ActiveTask>,
     pub next_task_id: u64,
     pub progress: Option<ProgressInfo>,
@@ -1629,13 +1629,20 @@ impl App {
                         .and_then(|idx| self.project.sources.get(idx).map(|s| s.source_id));
 
                     if let Some(sid) = source_id {
-                        let speaker_id = self
+                        let sid_val = self
                             .project
                             .sources
                             .iter()
                             .find(|s| s.source_id == sid)
                             .map(|s| s.speaker_id)
                             .unwrap_or(0);
+                        let speaker_label = self
+                            .project
+                            .speakers
+                            .iter()
+                            .find(|s| s.speaker_id == sid_val)
+                            .map(|s| s.label.clone())
+                            .unwrap_or_default();
                         let task_id = self.alloc_task_id();
                         self.active_tasks.insert(
                             task_id,
@@ -1648,7 +1655,7 @@ impl App {
                         let _ = self.backend_cmd_tx.send(BackendCmd::RunIndex {
                             task_id,
                             source_id: sid,
-                            speaker_id,
+                            speaker_label,
                         });
                     }
                 }

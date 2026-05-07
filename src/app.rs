@@ -1956,10 +1956,15 @@ impl App {
             Action::OpenParams => self.modal = Some(Modal::Params),
             Action::OpenExport => self.modal = Some(Modal::Export),
             Action::OpenProject => {
+                let default = self
+                    .data_dir
+                    .join("project.json")
+                    .to_string_lossy()
+                    .to_string();
                 self.input_state = InputState {
                     active: true,
                     prompt: "Project file path:".to_string(),
-                    buffer: String::new(),
+                    buffer: default.clone(),
                     cursor: 0,
                     action: InputAction::ProjectName,
                 };
@@ -2182,10 +2187,15 @@ impl App {
             Action::OpenParams => self.modal = Some(Modal::Params),
             Action::OpenExport => self.modal = Some(Modal::Export),
             Action::OpenProject => {
+                let default = self
+                    .data_dir
+                    .join("project.json")
+                    .to_string_lossy()
+                    .to_string();
                 self.input_state = InputState {
                     active: true,
                     prompt: "Project file path:".to_string(),
-                    buffer: String::new(),
+                    buffer: default.clone(),
                     cursor: 0,
                     action: InputAction::ProjectName,
                 };

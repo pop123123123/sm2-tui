@@ -347,7 +347,13 @@ async fn run_backend_loop(
                         }
                         BackendCmd::RunDiarize { task_id, source_id } => {
                             let source_id_s = source_id.to_string();
-                            let args = vec!["diarize", "--source-id", &source_id_s, "--json"];
+                            let args = vec![
+                                "diarize",
+                                "--source-id",
+                                &source_id_s,
+                                "--auto-reconcile",
+                                "--json",
+                            ];
                             run_command(&bp, &dd, task_id, &args, &tx).await
                         }
                         BackendCmd::RunReconcile { task_id } => {

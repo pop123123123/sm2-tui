@@ -1535,6 +1535,36 @@ impl App {
                         });
                     }
                 }
+                Action::AssignSpeaker => {
+                    let speakers: Vec<(i64, String)> = self
+                        .project
+                        .speakers
+                        .iter()
+                        .map(|s| (s.speaker_id, s.label.clone()))
+                        .collect();
+                    if speakers.len() > 1 {
+                        if let Some(idx) = self.source_list_state.selected() {
+                            if let Some(source) = self.project.sources.get(idx) {
+                                let current_sid = source.speaker_id;
+                                let pos = speakers
+                                    .iter()
+                                    .position(|(id, _)| *id == current_sid)
+                                    .unwrap_or(0);
+                                let next = (pos + 1) % speakers.len();
+                                let new_id = speakers[next].0;
+                                let new_label = &speakers[next].1;
+                                if let Some(source) = self.project.sources.get_mut(idx) {
+                                    source.speaker_id = new_id;
+                                    self.dirty = true;
+                                    self.flash(
+                                        &format!("Speaker: {}", new_label),
+                                        FlashLevel::Info,
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
                 Action::RenameSource => {
                     let info = self.source_list_state.selected().and_then(|idx| {
                         self.project

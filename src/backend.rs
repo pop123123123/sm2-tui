@@ -157,6 +157,30 @@ impl Backend {
             Err(_) => None,
         }
     }
+
+    #[allow(dead_code)]
+    pub fn new_test() -> (
+        Self,
+        mpsc::UnboundedSender<BackendCmd>,
+        mpsc::UnboundedReceiver<BackendCmd>,
+        mpsc::UnboundedSender<BackendEvent>,
+    ) {
+        let (cmd_tx, cmd_rx) = mpsc::unbounded_channel::<BackendCmd>();
+        let (event_tx, event_rx) = mpsc::unbounded_channel::<BackendEvent>();
+        let ui_cmd_tx = cmd_tx.clone();
+        (
+            Backend {
+                backend_path: PathBuf::from("/tmp/sm-test"),
+                data_dir: PathBuf::from("/tmp/sm-test/data"),
+                cmd_tx,
+                event_rx,
+                next_task_id: 0,
+            },
+            ui_cmd_tx,
+            cmd_rx,
+            event_tx,
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -232,13 +256,20 @@ async fn run_backend_loop(
                             let lambda_contiguity_s = lambda_contiguity.to_string();
                             let mut args = vec![
                                 "match",
-                                "--speaker", &speaker_label,
-                                "--tts", &tts_wav,
-                                "--text", &text,
-                                "--out", &plan_out,
-                                "--lambda-dur", &lambda_dur_s,
-                                "--lambda-cut", &lambda_cut_s,
-                                "--lambda-contiguity", &lambda_contiguity_s,
+                                "--speaker",
+                                &speaker_label,
+                                "--tts",
+                                &tts_wav,
+                                "--text",
+                                &text,
+                                "--out",
+                                &plan_out,
+                                "--lambda-dur",
+                                &lambda_dur_s,
+                                "--lambda-cut",
+                                &lambda_cut_s,
+                                "--lambda-contiguity",
+                                &lambda_contiguity_s,
                                 "--json",
                                 "--progress",
                             ];
@@ -254,12 +285,8 @@ async fn run_backend_loop(
                             out_wav,
                             ..
                         } => {
-                            let args = vec![
-                                "render",
-                                "--plan", &plan_path,
-                                "--out", &out_wav,
-                                "--json",
-                            ];
+                            let args =
+                                vec!["render", "--plan", &plan_path, "--out", &out_wav, "--json"];
                             run_command_no_progress(&bp, &dd, task_id, &args, &tx).await
                         }
                         BackendCmd::RunIndex {
@@ -271,8 +298,10 @@ async fn run_backend_loop(
                             let speaker_id_s = speaker_id.to_string();
                             let args = vec![
                                 "index",
-                                "--source-id", &source_id_s,
-                                "--speaker", &speaker_id_s,
+                                "--source-id",
+                                &source_id_s,
+                                "--speaker",
+                                &speaker_id_s,
                                 "--json",
                                 "--progress",
                             ];
@@ -296,8 +325,16 @@ async fn run_backend_loop(
                             speaker_label,
                             source_id,
                         } => {
-                            run_ingest(&bp, &dd, task_id, &audio_path, &speaker_label, source_id, &tx)
-                                .await
+                            run_ingest(
+                                &bp,
+                                &dd,
+                                task_id,
+                                &audio_path,
+                                &speaker_label,
+                                source_id,
+                                &tx,
+                            )
+                            .await
                         }
                         BackendCmd::RunYtIngest {
                             task_id,
@@ -308,16 +345,9 @@ async fn run_backend_loop(
                             run_yt_ingest(&bp, &dd, task_id, &url, &speaker_label, source_id, &tx)
                                 .await
                         }
-                        BackendCmd::RunDiarize {
-                            task_id,
-                            source_id,
-                        } => {
+                        BackendCmd::RunDiarize { task_id, source_id } => {
                             let source_id_s = source_id.to_string();
-                            let args = vec![
-                                "diarize",
-                                "--source-id", &source_id_s,
-                                "--json",
-                            ];
+                            let args = vec!["diarize", "--source-id", &source_id_s, "--json"];
                             run_command_no_progress(&bp, &dd, task_id, &args, &tx).await
                         }
                         BackendCmd::RunReconcile { task_id } => {
@@ -331,8 +361,10 @@ async fn run_backend_loop(
                         } => {
                             let args = vec![
                                 "render-video",
-                                "--plan", &plan_path,
-                                "--out", &out_video,
+                                "--plan",
+                                &plan_path,
+                                "--out",
+                                &out_video,
                                 "--json",
                             ];
                             run_command_no_progress(&bp, &dd, task_id, &args, &tx).await
@@ -440,9 +472,7 @@ async fn run_command(
                         let label = format!(
                             "{} {}/{}",
                             step,
-                            current
-                                .map(|c| c.to_string())
-                                .unwrap_or_default(),
+                            current.map(|c| c.to_string()).unwrap_or_default(),
                             total.map(|t| t.to_string()).unwrap_or_default()
                         );
                         let _ = tx.send(BackendEvent::Progress {
@@ -476,20 +506,13 @@ async fn run_command(
             serde_json::json!({"ok": false, "error": "Invalid JSON output", "code": "INTERNAL"}),
         );
 
-        if parsed
-            .get("ok")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
-        {
+        if parsed.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
             let _ = event_tx.send(BackendEvent::TaskDone {
                 task_id,
                 result: parsed,
             });
         } else {
-            let code = parsed["code"]
-                .as_str()
-                .unwrap_or("INTERNAL")
-                .to_string();
+            let code = parsed["code"].as_str().unwrap_or("INTERNAL").to_string();
             let message = parsed["error"]
                 .as_str()
                 .unwrap_or("Unknown error")
@@ -537,20 +560,13 @@ async fn run_command_no_progress(
             serde_json::json!({"ok": false, "error": "Invalid JSON output", "code": "INTERNAL"}),
         );
 
-        if parsed
-            .get("ok")
-            .and_then(|v| v.as_bool())
-            .unwrap_or(false)
-        {
+        if parsed.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
             let _ = event_tx.send(BackendEvent::TaskDone {
                 task_id,
                 result: parsed,
             });
         } else {
-            let code = parsed["code"]
-                .as_str()
-                .unwrap_or("INTERNAL")
-                .to_string();
+            let code = parsed["code"].as_str().unwrap_or("INTERNAL").to_string();
             let message = parsed["error"]
                 .as_str()
                 .unwrap_or("Unknown error")

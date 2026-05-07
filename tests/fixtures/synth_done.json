@@ -1,0 +1,12 @@
+{
+  "ok": true,
+  "output": "/tmp/sm-test/data/cache/tts_test-uuid.wav",
+  "duration_s": 2.45,
+  "candidates": [
+    {"index": 0, "path": "/tmp/sm-test/data/cache/tts_test-uuid.wav", "cer": 0.12, "duration_s": 2.45},
+    {"index": 1, "path": "/tmp/sm-test/data/cache/tts_test-uuid_1.wav", "cer": 0.18, "duration_s": 2.51},
+    {"index": 2, "path": "/tmp/sm-test/data/cache/tts_test-uuid_2.wav", "cer": 0.25, "duration_s": 2.39},
+    {"index": 3, "path": "/tmp/sm-test/data/cache/tts_test-uuid_3.wav", "cer": 0.31, "duration_s": 2.61},
+    {"index": 4, "path": "/tmp/sm-test/data/cache/tts_test-uuid_4.wav", "cer": 0.38, "duration_s": 2.33}
+  ]
+}

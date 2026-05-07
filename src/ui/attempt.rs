@@ -24,10 +24,10 @@ pub fn render(area: Rect, buf: &mut Buffer, app: &App) {
     };
 
     let chunks = Layout::vertical([
-        Constraint::Length(2),  // sentence info
-        Constraint::Length(1),  // step status bar
-        Constraint::Length(1),  // attempt nav
-        Constraint::Fill(1),    // main content
+        Constraint::Length(2), // sentence info
+        Constraint::Length(1), // step status bar
+        Constraint::Length(1), // attempt nav
+        Constraint::Fill(1),   // main content
     ])
     .split(inner);
 
@@ -70,7 +70,10 @@ pub fn render(area: Rect, buf: &mut Buffer, app: &App) {
                 format!("Attempt {}/{}  ", idx, sentence.attempts.len()),
                 theme::accent_style(),
             ),
-            Span::styled("[←/→] prev/next  [n] new  [s] select  [x] delete", theme::dim_style()),
+            Span::styled(
+                "[←/→] prev/next  [n] new  [s] select  [x] delete",
+                theme::dim_style(),
+            ),
         ])
     } else {
         Line::from(vec![
@@ -152,7 +155,10 @@ fn render_attempt_detail(area: Rect, buf: &mut Buffer, app: &App) {
     };
 
     // Split: candidates | timeline
-    let has_candidates = app.selected_attempt().map(|a| !a.candidates.is_empty()).unwrap_or(false);
+    let has_candidates = app
+        .selected_attempt()
+        .map(|a| !a.candidates.is_empty())
+        .unwrap_or(false);
     let has_timeline = attempt.status.render == StepStatus::Done;
 
     let chunks = if has_candidates && has_timeline {
@@ -178,7 +184,9 @@ fn render_attempt_detail(area: Rect, buf: &mut Buffer, app: &App) {
         render_candidates(left[0], buf, app);
         render_metrics(left[1], buf, app);
     } else if !has_timeline {
-        let p = Paragraph::new("Press [r] to run pipeline").style(theme::dim_style()).centered();
+        let p = Paragraph::new("Press [r] to run pipeline")
+            .style(theme::dim_style())
+            .centered();
         p.render(area, buf);
         return;
     }
@@ -245,13 +253,7 @@ fn render_metrics(area: Rect, buf: &mut Buffer, app: &App) {
 
     let text = format!(
         "spans:{} cov:{:.3} wer:{:.3} sil:{:.3} disc:{:.3} spk:{:.3} dur:{:.1}s",
-        m.n_spans,
-        m.coverage,
-        m.wer,
-        m.silence_ratio,
-        m.boundary_disc,
-        m.speaker_cos,
-        m.out_dur_s,
+        m.n_spans, m.coverage, m.wer, m.silence_ratio, m.boundary_disc, m.speaker_cos, m.out_dur_s,
     );
 
     let line = Line::from(Span::styled(text, theme::dim_style()));

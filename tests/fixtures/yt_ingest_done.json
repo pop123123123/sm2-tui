@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "source_id": 42,
+  "speaker_id": 1,
+  "title": "Sample YouTube Video",
+  "video_path": "/tmp/sm-test/data/sources/video.mkv",
+  "audio_path": "/tmp/sm-test/data/sources/audio_ingest.wav",
+  "duration_ms": 450000
+}

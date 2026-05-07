@@ -16,8 +16,8 @@ use crossterm::{
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
+use ratatui::Terminal;
 
 use action::{key_to_action, Action};
 use app::App;
@@ -27,9 +27,7 @@ use ui::render;
 fn main() -> Result<()> {
     let rt = tokio::runtime::Runtime::new()?;
 
-    rt.block_on(async {
-        run_app().await
-    })
+    rt.block_on(async { run_app().await })
 }
 
 async fn run_app() -> Result<()> {
@@ -80,7 +78,9 @@ fn run_event_loop(
                         let modal = app.modal;
                         let mpv_active = app.mpv.as_mut().map(|m| m.is_alive()).unwrap_or(false);
 
-                        if let Some(action) = key_to_action(key, focus, modal.as_ref(), false, mpv_active) {
+                        if let Some(action) =
+                            key_to_action(key, focus, modal.as_ref(), false, mpv_active)
+                        {
                             app.dispatch(action);
                         }
                     }

@@ -42,8 +42,8 @@ pub struct App {
 
     pub backend: Backend,
     backend_cmd_tx: tokio::sync::mpsc::UnboundedSender<BackendCmd>,
-    active_tasks: HashMap<u64, ActiveTask>,
-    next_task_id: u64,
+    pub active_tasks: HashMap<u64, ActiveTask>,
+    pub next_task_id: u64,
     pub progress: Option<ProgressInfo>,
 
     pub mpv: Option<MpvHandle>,
@@ -101,10 +101,19 @@ pub struct ConfirmDialog {
 
 #[derive(Debug, Clone)]
 pub enum ConfirmAction {
-    DeleteSentence { sentence_id: String },
-    DeleteSource { source_id: i64 },
-    DeleteSpeaker { speaker_id: i64 },
-    DeleteAttempt { sentence_id: String, attempt_id: String },
+    DeleteSentence {
+        sentence_id: String,
+    },
+    DeleteSource {
+        source_id: i64,
+    },
+    DeleteSpeaker {
+        speaker_id: i64,
+    },
+    DeleteAttempt {
+        sentence_id: String,
+        attempt_id: String,
+    },
     NewProject,
     Quit,
 }
@@ -201,11 +210,51 @@ impl App {
         })
     }
 
+    #[allow(dead_code)]
+    pub fn new_test(
+        config: Config,
+        backend: Backend,
+        cmd_tx: tokio::sync::mpsc::UnboundedSender<BackendCmd>,
+    ) -> Self {
+        let project = Project::new("test".to_string());
+        let backend_path = config.backend_path.clone();
+        let data_dir = config.projects_dir.clone();
+
+        Self {
+            config,
+            backend_path,
+            data_dir,
+            project,
+            project_path: None,
+            dirty: false,
+            focus: Focus::Sentences,
+            modal: None,
+            input_state: InputState::default(),
+            confirm_state: None,
+            sentence_list_state: ListState::default(),
+            source_list_state: ListState::default(),
+            speaker_list_state: ListState::default(),
+            candidate_list_state: ListState::default(),
+            param_index: 0,
+            span_list_state: ListState::default(),
+            backend,
+            backend_cmd_tx: cmd_tx,
+            active_tasks: HashMap::new(),
+            next_task_id: 0,
+            progress: None,
+            mpv: None,
+            previewing_span: None,
+            flash: None,
+            should_quit: false,
+            scroll_offset: 0,
+        }
+    }
+
     // -----------------------------------------------------------------------
     // Task id allocation
     // -----------------------------------------------------------------------
 
-    fn alloc_task_id(&mut self) -> u64 {
+    pub fn alloc_task_id(&mut self) -> u64 {
         let id = self.next_task_id;
         self.next_task_id += 1;
         id
@@ -261,8 +310,7 @@ impl App {
             self.source_list_state.select(None);
         } else {
             let sel = self.source_list_state.selected().unwrap_or(0);
-            self.source_list_state
-                .select(Some(sel.min(n_sources - 1)));
+            self.source_list_state.select(Some(sel.min(n_sources - 1)));
         }
 
         let n_speakers = self.project.speakers.len();
@@ -402,8 +450,11 @@ impl App {
             }
             InputAction::RenameSource { source_id } => {
                 if !buffer.is_empty() {
-                    if let Some(source) =
-                        self.project.sources.iter_mut().find(|s| s.source_id == *source_id)
+                    if let Some(source) = self
+                        .project
+                        .sources
+                        .iter_mut()
+                        .find(|s| s.source_id == *source_id)
                     {
                         source.label = buffer;
                         self.dirty = true;
@@ -583,7 +634,9 @@ impl App {
                 self.dirty = true;
             }
             ConfirmAction::DeleteSpeaker { speaker_id } => {
-                self.project.speakers.retain(|s| s.speaker_id != *speaker_id);
+                self.project
+                    .speakers
+                    .retain(|s| s.speaker_id != *speaker_id);
                 self.dirty = true;
             }
             ConfirmAction::DeleteAttempt {
@@ -801,13 +854,7 @@ impl App {
         self.backend_cmd_tx.send(cmd).ok();
     }
 
-    fn send_render_step(
-        &mut self,
-        sid: &str,
-        attempt_id: &str,
-        plan_path: &str,
-        output_wav: &str,
-    ) {
+    fn send_render_step(&mut self, sid: &str, attempt_id: &str, plan_path: &str, output_wav: &str) {
         let task_id = self.alloc_task_id();
 
         if let Some(sentence) = self.project.sentence_mut(sid) {
@@ -840,13 +887,7 @@ impl App {
     // Handle backend events
     // -----------------------------------------------------------------------
 
-    fn apply_task_result(
-        &mut self,
-        sid: &str,
-        aid: &str,
-        step: &str,
-        result: &serde_json::Value,
-    ) {
+    fn apply_task_result(&mut self, sid: &str, aid: &str, step: &str, result: &serde_json::Value) {
         let mut next_action: Option<NextStep> = None;
 
         {
@@ -879,7 +920,9 @@ impl App {
                             });
                         }
                         candidates.sort_by(|a, b| {
-                            a.cer.partial_cmp(&b.cer).unwrap_or(std::cmp::Ordering::Equal)
+                            a.cer
+                                .partial_cmp(&b.cer)
+                                .unwrap_or(std::cmp::Ordering::Equal)
                         });
                         if let Some(best) = candidates.first() {
                             attempt.candidate_index = best.index;
@@ -1033,13 +1076,13 @@ impl App {
                             "ingest" | "yt_ingest" => {
                                 let source_id = result["source_id"].as_i64().unwrap_or(0);
                                 let speaker_id = result["speaker_id"].as_i64().unwrap_or(0);
-                                let label = result.get("title")
+                                let label = result
+                                    .get("title")
                                     .and_then(|v| v.as_str())
                                     .unwrap_or("source");
-                                let path = result["audio_path"]
-                                    .as_str()
-                                    .unwrap_or("");
-                                let video_path = result["video_path"].as_str().map(|s| s.to_string());
+                                let path = result["audio_path"].as_str().unwrap_or("");
+                                let video_path =
+                                    result["video_path"].as_str().map(|s| s.to_string());
                                 let duration_ms = result["duration_ms"].as_i64().unwrap_or(0);
                                 let source = ProjectSource {
                                     source_id,
@@ -1055,11 +1098,19 @@ impl App {
                                 self.project.sources.push(source);
                                 self.dirty = true;
                                 self.sync_list_states();
-                                self.flash(&format!("Added source: {}", label), FlashLevel::Success);
+                                self.flash(
+                                    &format!("Added source: {}", label),
+                                    FlashLevel::Success,
+                                );
                             }
                             "index" => {
                                 if let Some(source_id) = result["source_id"].as_i64() {
-                                    if let Some(source) = self.project.sources.iter_mut().find(|s| s.source_id == source_id) {
+                                    if let Some(source) = self
+                                        .project
+                                        .sources
+                                        .iter_mut()
+                                        .find(|s| s.source_id == source_id)
+                                    {
                                         source.indexed = true;
                                     }
                                     self.dirty = true;
@@ -1177,11 +1228,8 @@ impl App {
         let start_sec = start_ms / 1000.0;
         let length_sec = (end_ms - start_ms) / 1000.0;
 
-        let handle = MpvHandle::play_segment(
-            Path::new(&source_path),
-            start_sec,
-            length_sec.max(0.1),
-        )?;
+        let handle =
+            MpvHandle::play_segment(Path::new(&source_path), start_sec, length_sec.max(0.1))?;
 
         self.mpv = Some(handle);
         self.previewing_span = Some(span_idx);
@@ -1406,15 +1454,12 @@ impl App {
                     }
                 }
                 Action::RenameSource => {
-                    let info = self
-                        .source_list_state
-                        .selected()
-                        .and_then(|idx| {
-                            self.project
-                                .sources
-                                .get(idx)
-                                .map(|s| (s.source_id, s.label.clone()))
-                        });
+                    let info = self.source_list_state.selected().and_then(|idx| {
+                        self.project
+                            .sources
+                            .get(idx)
+                            .map(|s| (s.source_id, s.label.clone()))
+                    });
 
                     if let Some((sid, label)) = info {
                         self.input_state = InputState {
@@ -1511,9 +1556,7 @@ impl App {
                     if let Some(spk_id) = speaker_id {
                         self.confirm_state = Some(ConfirmDialog {
                             message: format!("Delete speaker {}?", spk_id),
-                            action: ConfirmAction::DeleteSpeaker {
-                                speaker_id: spk_id,
-                            },
+                            action: ConfirmAction::DeleteSpeaker { speaker_id: spk_id },
                         });
                     }
                 }
@@ -1658,7 +1701,12 @@ impl App {
                 }
             }
             Action::RunAllPipeline => {
-                let ids: Vec<String> = self.project.sentences.iter().map(|s| s.id.clone()).collect();
+                let ids: Vec<String> = self
+                    .project
+                    .sentences
+                    .iter()
+                    .map(|s| s.id.clone())
+                    .collect();
                 for id in ids {
                     self.run_pipeline(id);
                 }

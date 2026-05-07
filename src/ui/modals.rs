@@ -38,30 +38,22 @@ fn render_help(area: Rect, buf: &mut Buffer) {
     let inner = centered_box(area, buf, "Help");
 
     let lines = vec![
-        Line::from(vec![
-            Span::styled("Global", theme::title_style()),
-        ]),
+        Line::from(vec![Span::styled("Global", theme::title_style())]),
         Line::from("  Ctrl+S Save    Ctrl+O Open    Ctrl+Q Quit"),
         Line::from("  F1 Help  F2 Sources  F3 Speakers  F4 Params  F5 Export"),
         Line::from("  Esc  Close / Cancel"),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("Sentences", theme::title_style()),
-        ]),
+        Line::from(vec![Span::styled("Sentences", theme::title_style())]),
         Line::from("  j / k / g / G  Navigate    Enter  View attempt"),
         Line::from("  a  Add    e  Edit    d  Delete    r  Run pipeline"),
         Line::from("  R  Run all    Ctrl+J / Ctrl+K  Reorder"),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("Attempt", theme::title_style()),
-        ]),
+        Line::from(vec![Span::styled("Attempt", theme::title_style())]),
         Line::from("  j / k  Navigate candidates    [1-9] / P  Preview span"),
         Line::from("  n  New attempt    s  Select    x  Delete"),
         Line::from("  ←/→  Prev/Next attempt    Tab  Back to sentences"),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("Players", theme::title_style()),
-        ]),
+        Line::from(vec![Span::styled("Players", theme::title_style())]),
         Line::from("  Space    Pause/Play    s    Stop    ←/→    Seek"),
         Line::from("  ↑/↓      Volume"),
     ];
@@ -96,7 +88,15 @@ fn render_sources(area: Rect, buf: &mut Buffer, app: &App) {
             let dur = format_duration(s.duration_ms);
             let indexed = if s.indexed { " [I]" } else { "" };
             let diarized = if s.diarized { " [D]" } else { "" };
-            let text = format!("{}{}  {:<20}  {}  {}{}", idx, i + 1, label, dur, indexed, diarized);
+            let text = format!(
+                "{}{}  {:<20}  {}  {}{}",
+                idx,
+                i + 1,
+                label,
+                dur,
+                indexed,
+                diarized
+            );
             ListItem::new(text)
         })
         .collect();
@@ -105,12 +105,7 @@ fn render_sources(area: Rect, buf: &mut Buffer, app: &App) {
         .highlight_style(theme::selected_style())
         .highlight_symbol("");
 
-    ratatui::widgets::StatefulWidget::render(
-        list,
-        inner,
-        buf,
-        &mut app.source_list_state.clone(),
-    );
+    ratatui::widgets::StatefulWidget::render(list, inner, buf, &mut app.source_list_state.clone());
 
     let hint_area = Rect::new(
         inner.x,
@@ -118,9 +113,10 @@ fn render_sources(area: Rect, buf: &mut Buffer, app: &App) {
         inner.width,
         1,
     );
-    let hint = Line::from(vec![
-        Span::styled("[a] add  [u] url  [d] delete  [r] rename  [i] index  [z] diarize", theme::dim_style()),
-    ]);
+    let hint = Line::from(vec![Span::styled(
+        "[a] add  [u] url  [d] delete  [r] rename  [i] index  [z] diarize",
+        theme::dim_style(),
+    )]);
     Paragraph::new(hint).render(hint_area, buf);
 }
 
@@ -128,7 +124,9 @@ fn render_speakers(area: Rect, buf: &mut Buffer, app: &App) {
     let inner = centered_box(area, buf, "Speakers");
 
     if app.project.speakers.is_empty() {
-        let hint = Paragraph::new("[a] add speaker").style(theme::dim_style()).centered();
+        let hint = Paragraph::new("[a] add speaker")
+            .style(theme::dim_style())
+            .centered();
         hint.render(inner, buf);
         return;
     }
@@ -149,13 +147,7 @@ fn render_speakers(area: Rect, buf: &mut Buffer, app: &App) {
             } else {
                 "[no ref]"
             };
-            let text = format!(
-                "{}{}  {}  {}",
-                idx,
-                i + 1,
-                s.label,
-                ref_status,
-            );
+            let text = format!("{}{}  {}  {}", idx, i + 1, s.label, ref_status,);
             ListItem::new(text)
         })
         .collect();
@@ -164,12 +156,7 @@ fn render_speakers(area: Rect, buf: &mut Buffer, app: &App) {
         .highlight_style(theme::selected_style())
         .highlight_symbol("");
 
-    ratatui::widgets::StatefulWidget::render(
-        list,
-        inner,
-        buf,
-        &mut app.speaker_list_state.clone(),
-    );
+    ratatui::widgets::StatefulWidget::render(list, inner, buf, &mut app.speaker_list_state.clone());
 
     let hint_area = Rect::new(
         inner.x,
@@ -177,9 +164,10 @@ fn render_speakers(area: Rect, buf: &mut Buffer, app: &App) {
         inner.width,
         1,
     );
-    let hint = Line::from(vec![
-        Span::styled("[a] add  [c] clone  [d] delete", theme::dim_style()),
-    ]);
+    let hint = Line::from(vec![Span::styled(
+        "[a] add  [c] clone  [d] delete",
+        theme::dim_style(),
+    )]);
     Paragraph::new(hint).render(hint_area, buf);
 }
 
@@ -188,11 +176,31 @@ fn render_params(area: Rect, buf: &mut Buffer, app: &App) {
 
     let p = &app.project.global_params;
     let params: Vec<(&str, String, &str)> = vec![
-        ("λ_dur", format_double(p.lambda_dur, 2), "Duration mismatch weight"),
-        ("λ_cut", format_double(p.lambda_cut, 3), "Cut boundary penalty"),
-        ("λ_contiguity", format_double(p.lambda_contiguity, 3), "Contiguity bonus per frame"),
-        ("n_candidates", p.n_candidates.to_string(), "TTS candidates to generate"),
-        ("keep", p.keep_candidates.to_string(), "Candidates to keep after CER selection"),
+        (
+            "λ_dur",
+            format_double(p.lambda_dur, 2),
+            "Duration mismatch weight",
+        ),
+        (
+            "λ_cut",
+            format_double(p.lambda_cut, 3),
+            "Cut boundary penalty",
+        ),
+        (
+            "λ_contiguity",
+            format_double(p.lambda_contiguity, 3),
+            "Contiguity bonus per frame",
+        ),
+        (
+            "n_candidates",
+            p.n_candidates.to_string(),
+            "TTS candidates to generate",
+        ),
+        (
+            "keep",
+            p.keep_candidates.to_string(),
+            "Candidates to keep after CER selection",
+        ),
     ];
 
     let lines: Vec<Line> = params
@@ -215,9 +223,10 @@ fn render_params(area: Rect, buf: &mut Buffer, app: &App) {
         inner.width,
         1,
     );
-    let hint = Line::from(vec![
-        Span::styled("[↑/↓] select  [←/→] adjust  [r] reset", theme::dim_style()),
-    ]);
+    let hint = Line::from(vec![Span::styled(
+        "[↑/↓] select  [←/→] adjust  [r] reset",
+        theme::dim_style(),
+    )]);
     Paragraph::new(hint).render(hint_area, buf);
 }
 
@@ -236,12 +245,14 @@ fn render_export(area: Rect, buf: &mut Buffer, app: &App) {
         .count();
 
     let lines = vec![
-        Line::from(vec![
-            Span::styled(
-                format!("Sentences with renderable output: {}/{}", done_count, app.project.sentences.len()),
-                theme::default_style(),
+        Line::from(vec![Span::styled(
+            format!(
+                "Sentences with renderable output: {}/{}",
+                done_count,
+                app.project.sentences.len()
             ),
-        ]),
+            theme::default_style(),
+        )]),
         Line::from(""),
         Line::from(vec![
             Span::styled("[Space]    ", theme::accent_style()),

@@ -49,8 +49,7 @@ pub fn render_span_timeline(
         };
 
         let fill = "█".repeat(span_w as usize);
-        Span::styled(fill, Style::default().fg(color))
-            .render(Rect::new(x, area.y, span_w, 1), buf);
+        Span::styled(fill, Style::default().fg(color)).render(Rect::new(x, area.y, span_w, 1), buf);
 
         x += span_w;
     }

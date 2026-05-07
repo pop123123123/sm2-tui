@@ -1,0 +1,5 @@
+{
+  "ok": false,
+  "error": "Speaker 'unknown' has no reference clip; run 'sm clone' first",
+  "code": "NO_REF_CLIP"
+}

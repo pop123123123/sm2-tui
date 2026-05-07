@@ -130,8 +130,7 @@ pub fn key_to_action(
 }
 
 fn ctrl(key: &KeyEvent, c: char) -> bool {
-    key.modifiers.contains(KeyModifiers::CONTROL)
-        && matches!(key.code, KeyCode::Char(x) if x == c)
+    key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, KeyCode::Char(x) if x == c)
 }
 
 fn shift_char(key: &KeyEvent, upper: char, lower: char) -> bool {
@@ -256,12 +255,19 @@ fn export_modal_key(key: &KeyEvent) -> Option<Action> {
     }
 }
 
+fn no_ctrl_alt(key: &KeyEvent) -> bool {
+    !key.modifiers
+        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+}
+
 fn navigation_and_modal_shared(key: &KeyEvent) -> Option<Action> {
     match &key.code {
-        KeyCode::Char('j') | KeyCode::Down => Some(Action::Down),
-        KeyCode::Char('k') | KeyCode::Up => Some(Action::Up),
-        KeyCode::Char('g') => Some(Action::Top),
-        KeyCode::Char('G') => Some(Action::Bottom),
+        KeyCode::Char('j') if no_ctrl_alt(key) => Some(Action::Down),
+        KeyCode::Down => Some(Action::Down),
+        KeyCode::Char('k') if no_ctrl_alt(key) => Some(Action::Up),
+        KeyCode::Up => Some(Action::Up),
+        KeyCode::Char('g') if no_ctrl_alt(key) => Some(Action::Top),
+        KeyCode::Char('G') if no_ctrl_alt(key) => Some(Action::Bottom),
         _ => None,
     }
 }
@@ -294,10 +300,12 @@ fn sentences_key(key: &KeyEvent) -> Option<Action> {
 
 fn navigation_and_sentences_shared(key: &KeyEvent) -> Option<Action> {
     match &key.code {
-        KeyCode::Char('j') | KeyCode::Down => Some(Action::Down),
-        KeyCode::Char('k') | KeyCode::Up => Some(Action::Up),
-        KeyCode::Char('g') => Some(Action::Top),
-        KeyCode::Char('G') => Some(Action::Bottom),
+        KeyCode::Char('j') if no_ctrl_alt(key) => Some(Action::Down),
+        KeyCode::Down => Some(Action::Down),
+        KeyCode::Char('k') if no_ctrl_alt(key) => Some(Action::Up),
+        KeyCode::Up => Some(Action::Up),
+        KeyCode::Char('g') if no_ctrl_alt(key) => Some(Action::Top),
+        KeyCode::Char('G') if no_ctrl_alt(key) => Some(Action::Bottom),
         KeyCode::Tab => Some(Action::Tab),
         KeyCode::BackTab => Some(Action::ShiftTab),
         _ => None,
@@ -337,8 +345,10 @@ fn attempt_key(key: &KeyEvent) -> Option<Action> {
 
 fn navigation_shared(key: &KeyEvent) -> Option<Action> {
     match &key.code {
-        KeyCode::Char('j') | KeyCode::Down => Some(Action::Down),
-        KeyCode::Char('k') | KeyCode::Up => Some(Action::Up),
+        KeyCode::Char('j') if no_ctrl_alt(key) => Some(Action::Down),
+        KeyCode::Down => Some(Action::Down),
+        KeyCode::Char('k') if no_ctrl_alt(key) => Some(Action::Up),
+        KeyCode::Up => Some(Action::Up),
         _ => None,
     }
 }

@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "output": "/tmp/sm-test/data/cache/out_test-uuid.wav",
+  "n_spans": 12,
+  "duration_s": 2.85,
+  "metrics": {
+    "coverage": 0.92,
+    "silence_ratio": 0.08,
+    "wer": 0.15,
+    "speaker_cos": 0.87,
+    "tts_cos": 0.91,
+    "boundary_disc": 2.3,
+    "n_spans": 12,
+    "out_dur_s": 2.85
+  }
+}

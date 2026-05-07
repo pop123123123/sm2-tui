@@ -74,24 +74,18 @@ pub fn render(area: Rect, buf: &mut Buffer, app: &App) {
 
     let header = Line::from(vec![
         Span::styled("Spans ", theme::accent_style()),
-        Span::styled(
-            format!("({})", spans.len()),
-            theme::dim_style(),
-        ),
+        Span::styled(format!("({})", spans.len()), theme::dim_style()),
     ]);
 
-    Paragraph::new(header).render(
-        Rect::new(area.x, area.y, area.width, 1),
-        buf,
-    );
+    Paragraph::new(header).render(Rect::new(area.x, area.y, area.width, 1), buf);
 
-    let timeline_area = Rect::new(area.x, area.y + 1, area.width, 1.min(area.height.saturating_sub(1)));
-    widgets::render_span_timeline(
-        timeline_area,
-        buf,
-        &spans,
-        app.previewing_span,
+    let timeline_area = Rect::new(
+        area.x,
+        area.y + 1,
+        area.width,
+        1.min(area.height.saturating_sub(1)),
     );
+    widgets::render_span_timeline(timeline_area, buf, &spans, app.previewing_span);
 
     let remaining = area.height.saturating_sub(2);
     if remaining == 0 {
@@ -101,7 +95,11 @@ pub fn render(area: Rect, buf: &mut Buffer, app: &App) {
     let detail_area = Rect::new(area.x, area.y + 2, area.width, remaining);
     let visible = (detail_area.height as usize).min(spans.len());
     let sel = app.previewing_span.unwrap_or(0).max(1).min(spans.len());
-    let start = if sel > visible / 2 { sel - visible / 2 - 1 } else { 0 };
+    let start = if sel > visible / 2 {
+        sel - visible / 2 - 1
+    } else {
+        0
+    };
 
     let lines: Vec<Line> = spans
         .iter()

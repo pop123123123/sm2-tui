@@ -36,8 +36,8 @@ impl Config {
         if let Some(config_dir) = dirs::config_dir() {
             let config_path = config_dir.join("sm-tui").join("config.toml");
             if config_path.exists() {
-                let contents = std::fs::read_to_string(&config_path)
-                    .context("Failed to read config file")?;
+                let contents =
+                    std::fs::read_to_string(&config_path).context("Failed to read config file")?;
                 let config: ConfigFile =
                     toml::from_str(&contents).context("Failed to parse config file")?;
                 if let Some(path) = config.backend_path {

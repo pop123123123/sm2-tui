@@ -1,19 +1,19 @@
-pub mod theme;
-pub mod status;
-pub mod keyhint;
-pub mod progress;
-pub mod flash;
-pub mod confirm;
-pub mod widgets;
-pub mod input;
-pub mod modals;
-pub mod sentences;
 pub mod attempt;
+pub mod confirm;
+pub mod flash;
+pub mod input;
+pub mod keyhint;
+pub mod modals;
+pub mod progress;
+pub mod sentences;
+pub mod status;
+pub mod theme;
 pub mod timeline;
+pub mod widgets;
 
+use crate::app::App;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::Frame;
-use crate::app::App;
 
 /// Root render function called from main loop.
 pub fn render(frame: &mut Frame, app: &App) {
@@ -23,12 +23,12 @@ pub fn render(frame: &mut Frame, app: &App) {
     // Vertical layout: status bar | main | keyhint | [progress]
     let has_progress = app.progress.is_some();
     let mut constraints = vec![
-        Constraint::Length(1),  // status
-        Constraint::Fill(1),    // main content
-        Constraint::Length(1),  // keyhint
+        Constraint::Length(1), // status
+        Constraint::Fill(1),   // main content
+        Constraint::Length(1), // keyhint
     ];
     if has_progress {
-        constraints.push(Constraint::Length(1));  // progress
+        constraints.push(Constraint::Length(1)); // progress
     }
 
     let layout = Layout::vertical(constraints).split(area);
@@ -47,10 +47,8 @@ pub fn render(frame: &mut Frame, app: &App) {
     );
 
     // Main content: horizontal split 30/70
-    let main = Layout::horizontal([
-        Constraint::Percentage(30),
-        Constraint::Percentage(70),
-    ]).split(layout[1]);
+    let main = Layout::horizontal([Constraint::Percentage(30), Constraint::Percentage(70)])
+        .split(layout[1]);
 
     // Left: sentence list
     let left_area = main[0];
@@ -63,7 +61,13 @@ pub fn render(frame: &mut Frame, app: &App) {
     // Progress bar
     if let Some(ref progress) = app.progress {
         let progress_area = layout[3];
-        progress::render(progress_area, buf, &progress.step, progress.percent, &progress.label);
+        progress::render(
+            progress_area,
+            buf,
+            &progress.step,
+            progress.percent,
+            &progress.label,
+        );
     }
 
     // Keybinding bar

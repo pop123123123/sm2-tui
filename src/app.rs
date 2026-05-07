@@ -1117,6 +1117,20 @@ impl App {
                                     self.flash("Indexing complete", FlashLevel::Success);
                                 }
                             }
+                            "diarize" => {
+                                if let Some(source_id) = result["source_id"].as_i64() {
+                                    if let Some(source) = self
+                                        .project
+                                        .sources
+                                        .iter_mut()
+                                        .find(|s| s.source_id == source_id)
+                                    {
+                                        source.diarized = true;
+                                    }
+                                    self.dirty = true;
+                                    self.flash("Diarization complete", FlashLevel::Success);
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -1499,6 +1513,31 @@ impl App {
                             source_id: sid,
                             speaker_id,
                         });
+                    }
+                }
+                Action::DiarizeSource => {
+                    let source_id = self
+                        .source_list_state
+                        .selected()
+                        .and_then(|idx| self.project.sources.get(idx).map(|s| s.source_id));
+
+                    if let Some(sid) = source_id {
+                        let task_id = self.alloc_task_id();
+                        self.active_tasks.insert(
+                            task_id,
+                            ActiveTask {
+                                sentence_id: None,
+                                attempt_id: None,
+                                step: "diarize".to_string(),
+                            },
+                        );
+                        let _ = self
+                            .backend_cmd_tx
+                            .send(BackendCmd::RunDiarize {
+                                task_id,
+                                source_id: sid,
+                            });
+                        self.flash("Diarization started...", FlashLevel::Info);
                     }
                 }
                 Action::Back => self.modal = None,

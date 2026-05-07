@@ -117,6 +117,14 @@ fn test_e2e_scenario() {
         assert!(!app.project.sources.is_empty(), "source not added by yt-ingest");
         let source_id = app.project.sources[0].source_id;
         eprintln!("  source_id={}", source_id);
+        assert!(
+            !app.project.speakers.is_empty(),
+            "speakers should be synced from DB after yt-ingest"
+        );
+        eprintln!(
+            "  speakers synced: {}",
+            app.project.speakers.len()
+        );
 
         // -----------------------------------------------------------------------
         // 3. Index source
@@ -161,6 +169,11 @@ fn test_e2e_scenario() {
         assert!(
             app.project.speakers[0].ref_wav_path.is_some(),
             "speaker should have ref_wav_path after clone"
+        );
+        eprintln!(
+            "  clone done, ref_wav={:?}, speakers in list: {}",
+            app.project.speakers[0].ref_wav_path,
+            app.project.speakers.len(),
         );
 
         // -----------------------------------------------------------------------
@@ -229,6 +242,11 @@ fn test_e2e_scenario() {
             SentenceStatus::Done,
             "sentence should be Done"
         );
+        assert!(
+            !app.project.speakers.is_empty(),
+            "speakers should still be populated"
+        );
+        assert!(!sentence.speaker_label.is_empty(), "sentence should have a speaker");
 
         // -----------------------------------------------------------------------
         // 7. Verify output file exists

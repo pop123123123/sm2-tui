@@ -20,7 +20,7 @@ use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
 
 use action::{key_to_action, Action};
-use app::App;
+use app::{App, FlashLevel};
 use config::Config;
 use ui::render;
 
@@ -91,6 +91,11 @@ fn run_event_loop(
                             key_to_action(key, focus, modal.as_ref(), false, mpv_active)
                         {
                             app.dispatch(action);
+                        } else if let KeyCode::Char(c) = key.code {
+                            app.flash(
+                                &format!("? {} not bound", c),
+                                FlashLevel::Info,
+                            );
                         }
                     }
                     _ => {}

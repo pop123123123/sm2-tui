@@ -1780,6 +1780,19 @@ impl App {
                         .and_then(|idx| self.project.speakers.get(idx).map(|s| s.label.clone()));
 
                     if let Some(label) = speaker_label {
+                        let speaker_id = self
+                            .project
+                            .speakers
+                            .iter()
+                            .find(|s| s.label == label)
+                            .map(|s| s.speaker_id);
+                        let ref_source = speaker_id.and_then(|sid| {
+                            self.project
+                                .sources
+                                .iter()
+                                .find(|src| src.speaker_id == sid)
+                                .map(|src| src.path.clone())
+                        });
                         let task_id = self.alloc_task_id();
                         self.active_tasks.insert(
                             task_id,
@@ -1792,7 +1805,7 @@ impl App {
                         let _ = self.backend_cmd_tx.send(BackendCmd::RunClone {
                             task_id,
                             speaker_label: label,
-                            ref_wav: None,
+                            ref_wav: ref_source,
                         });
                         self.flash("Cloning speaker...", FlashLevel::Info);
                     }

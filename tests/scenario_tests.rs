@@ -146,26 +146,6 @@ fn test_e2e_scenario() {
         app.dispatch(Action::CloneSpeaker);
         assert_wait(&mut app, Duration::from_secs(60), "clone");
 
-        if app.project.speakers[0].ref_wav_path.is_none() {
-            eprintln!("  auto-select failed, cloning with explicit --ref");
-            let source_path = app.project.sources[0].path.clone();
-            let task_id = app.alloc_task_id();
-            app.active_tasks.insert(
-                task_id,
-                sm_tui::app::ActiveTask {
-                    sentence_id: None,
-                    attempt_id: None,
-                    step: "clone".to_string(),
-                },
-            );
-            let _ = app.backend_cmd_tx.send(sm_tui::backend::BackendCmd::RunClone {
-                task_id,
-                speaker_label: "test_spk".to_string(),
-                ref_wav: Some(source_path),
-            });
-            assert_wait(&mut app, Duration::from_secs(60), "clone (--ref)");
-        }
-
         assert!(
             app.project.speakers[0].ref_wav_path.is_some(),
             "speaker should have ref_wav_path after clone"

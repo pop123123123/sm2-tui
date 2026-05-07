@@ -1131,6 +1131,24 @@ impl App {
                                     self.flash("Diarization complete", FlashLevel::Success);
                                 }
                             }
+                            "clone" => {
+                                let speaker_id = result["speaker_id"].as_i64();
+                                let ref_wav = result["ref_wav_path"].as_str().map(|s| s.to_string());
+                                if let Some(sid) = speaker_id {
+                                    if let Some(speaker) = self
+                                        .project
+                                        .speakers
+                                        .iter_mut()
+                                        .find(|s| s.speaker_id == sid)
+                                    {
+                                        if let Some(ref path) = ref_wav {
+                                            speaker.ref_wav_path = Some(path.clone());
+                                        }
+                                    }
+                                    self.dirty = true;
+                                    self.flash("Clone complete", FlashLevel::Success);
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -1347,6 +1365,56 @@ impl App {
             }
             Action::Back if self.modal.is_some() => {
                 self.modal = None;
+                return;
+            }
+            Action::PlayPause => {
+                if let Some(ref mut mpv) = self.mpv {
+                    let _ = mpv.toggle_pause();
+                }
+                return;
+            }
+            Action::Stop => {
+                if let Some(ref mut mpv) = self.mpv {
+                    let _ = mpv.stop();
+                }
+                self.mpv = None;
+                self.previewing_span = None;
+                return;
+            }
+            Action::SeekForward => {
+                if let Some(ref mpv) = self.mpv {
+                    let _ = mpv.seek(5.0);
+                }
+                return;
+            }
+            Action::SeekBack => {
+                if let Some(ref mpv) = self.mpv {
+                    let _ = mpv.seek(-5.0);
+                }
+                return;
+            }
+            Action::SeekForwardSmall => {
+                if let Some(ref mpv) = self.mpv {
+                    let _ = mpv.seek(1.0);
+                }
+                return;
+            }
+            Action::SeekBackSmall => {
+                if let Some(ref mpv) = self.mpv {
+                    let _ = mpv.seek(-1.0);
+                }
+                return;
+            }
+            Action::VolumeUp => {
+                if let Some(ref mpv) = self.mpv {
+                    let _ = mpv.volume_up();
+                }
+                return;
+            }
+            Action::VolumeDown => {
+                if let Some(ref mpv) = self.mpv {
+                    let _ = mpv.volume_down();
+                }
                 return;
             }
             _ => {}
@@ -1599,6 +1667,30 @@ impl App {
                         });
                     }
                 }
+                Action::CloneSpeaker => {
+                    let speaker_label = self
+                        .speaker_list_state
+                        .selected()
+                        .and_then(|idx| self.project.speakers.get(idx).map(|s| s.label.clone()));
+
+                    if let Some(label) = speaker_label {
+                        let task_id = self.alloc_task_id();
+                        self.active_tasks.insert(
+                            task_id,
+                            ActiveTask {
+                                sentence_id: None,
+                                attempt_id: None,
+                                step: "clone".to_string(),
+                            },
+                        );
+                        let _ = self.backend_cmd_tx.send(BackendCmd::RunClone {
+                            task_id,
+                            speaker_label: label,
+                            ref_wav: None,
+                        });
+                        self.flash("Cloning speaker...", FlashLevel::Info);
+                    }
+                }
                 Action::Back => self.modal = None,
                 _ => {}
             },
@@ -1698,6 +1790,33 @@ impl App {
                         cursor: text.len(),
                         action: InputAction::EditSentence { sentence_id: id },
                     };
+                }
+            }
+            Action::ChangeSpeaker => {
+                if let Some(sid) = self.selected_sentence_id() {
+                    let speaker_labels: Vec<String> = self
+                        .project
+                        .speakers
+                        .iter()
+                        .map(|s| s.label.clone())
+                        .collect();
+                    if speaker_labels.len() > 1 {
+                        if let Some(sentence) = self.project.sentence_mut(&sid) {
+                            let current = &sentence.speaker_label;
+                            let pos = speaker_labels
+                                .iter()
+                                .position(|l| l == current)
+                                .unwrap_or(0);
+                            let next = (pos + 1) % speaker_labels.len();
+                            sentence.speaker_label = speaker_labels[next].clone();
+                            self.cancel_sentence_pipeline(&sid);
+                            self.dirty = true;
+                            self.flash(
+                                &format!("Speaker: {}", speaker_labels[next]),
+                                FlashLevel::Info,
+                            );
+                        }
+                    }
                 }
             }
             Action::DeleteSentence => {

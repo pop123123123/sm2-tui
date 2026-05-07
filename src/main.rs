@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use crossterm::{
-    event::{self, Event, KeyEventKind},
+    event::{self, Event, KeyCode, KeyEventKind},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -71,6 +71,15 @@ fn run_event_loop(
 
                         if app.input_state.active {
                             app.handle_input_key(key);
+                            continue;
+                        }
+
+                        if app.confirm_state.is_some() {
+                            match key.code {
+                                KeyCode::Enter => app.dispatch(Action::Confirm),
+                                KeyCode::Esc => app.dispatch(Action::Cancel),
+                                _ => {}
+                            }
                             continue;
                         }
 

@@ -92,14 +92,22 @@ fn render_sources(area: Rect, buf: &mut Buffer, app: &App) {
                 " "
             };
             let label = crate::ui::widgets::truncate(&s.label, 20);
+            let spk_label = app
+                .project
+                .speakers
+                .iter()
+                .find(|sp| sp.speaker_id == s.speaker_id)
+                .map(|sp| sp.label.as_str())
+                .unwrap_or("?");
             let dur = format_duration(s.duration_ms);
             let indexed = if s.indexed { " [I]" } else { "" };
             let diarized = if s.diarized { " [D]" } else { "" };
             let text = format!(
-                "{}{}  {:<20}  {}  {}{}",
+                "{}{}  {:<20}  spk:{:<12}  {}  {}{}",
                 idx,
                 i + 1,
                 label,
+                spk_label,
                 dur,
                 indexed,
                 diarized
@@ -121,7 +129,7 @@ fn render_sources(area: Rect, buf: &mut Buffer, app: &App) {
         1,
     );
     let hint = Line::from(vec![Span::styled(
-        "[a] add  [u] url  [c] assign  [d] delete  [r] rename  [i] index  [z] diarize",
+        "[a] add  [u] url  [c] spk  [d] delete  [r] rename  [i] index  [z] diarize",
         theme::dim_style(),
     )]);
     Paragraph::new(hint).render(hint_area, buf);

@@ -20,18 +20,15 @@ pub fn render(area: Rect, buf: &mut Buffer, state: &InputState) {
 
     let prompt_span = Span::styled(&state.prompt, theme::accent_style());
 
-    let before = &state.buffer[..state.cursor.min(state.buffer.len())];
-    let at = state
-        .buffer
+    let cursor = state.cursor.min(state.buffer.len());
+    let cursor_floor = state.buffer.floor_char_boundary(cursor);
+    let before = &state.buffer[..cursor_floor];
+    let at = state.buffer[cursor_floor..]
         .chars()
-        .nth(state.cursor.min(state.buffer.len()))
+        .next()
         .map(|c| c.to_string())
         .unwrap_or_else(|| " ".to_string());
-    let after = &state.buffer[state
-        .cursor
-        .min(state.buffer.len())
-        .saturating_add(if at.as_str() != " " { at.len() } else { 0 })
-        .min(state.buffer.len())..];
+    let after = &state.buffer[cursor_floor + at.len()..];
 
     let mut input_spans = vec![
         Span::raw(before),

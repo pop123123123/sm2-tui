@@ -622,16 +622,17 @@ impl App {
             KeyCode::Char(c) => {
                 let cursor = self.input_state.cursor.min(self.input_state.buffer.len());
                 self.input_state.buffer.insert(cursor, *c);
-                self.input_state.cursor = cursor + 1;
+                self.input_state.cursor = cursor + c.len_utf8();
             }
             KeyCode::Backspace => {
                 let cursor = self.input_state.cursor;
                 if cursor > 0 && !self.input_state.buffer.is_empty() {
-                    let idx = cursor.min(self.input_state.buffer.len()).saturating_sub(1);
-                    if idx < self.input_state.buffer.len() {
-                        self.input_state.buffer.remove(idx);
-                        self.input_state.cursor = idx;
-                    }
+                    let prev = self
+                        .input_state
+                        .buffer
+                        .floor_char_boundary(cursor.saturating_sub(1));
+                    self.input_state.buffer.remove(prev);
+                    self.input_state.cursor = prev;
                 }
             }
             KeyCode::Delete => {
@@ -642,12 +643,18 @@ impl App {
             }
             KeyCode::Left => {
                 if self.input_state.cursor > 0 {
-                    self.input_state.cursor -= 1;
+                    self.input_state.cursor = self
+                        .input_state
+                        .buffer
+                        .floor_char_boundary(self.input_state.cursor.saturating_sub(1));
                 }
             }
             KeyCode::Right => {
                 if self.input_state.cursor < self.input_state.buffer.len() {
-                    self.input_state.cursor += 1;
+                    self.input_state.cursor = self
+                        .input_state
+                        .buffer
+                        .ceil_char_boundary(self.input_state.cursor + 1);
                 }
             }
             KeyCode::Home => {

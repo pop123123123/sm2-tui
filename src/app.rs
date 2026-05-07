@@ -89,6 +89,7 @@ pub enum InputAction {
     AddSpeaker,
     ProjectName,
     OutputPath,
+    SaveAsPath,
     BackendPath,
     UrlIngest { speaker_label: String },
 }
@@ -527,6 +528,24 @@ impl App {
                 }
             }
             InputAction::OutputPath => {}
+            InputAction::SaveAsPath => {
+                if !buffer.is_empty() {
+                    let path = PathBuf::from(&buffer);
+                    if let Some(parent) = path.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    if let Err(e) = self.project.save(&path) {
+                        self.flash(&format!("Save failed: {}", e), FlashLevel::Error);
+                    } else {
+                        self.project_path = Some(path);
+                        self.dirty = false;
+                        self.flash(
+                            &format!("Saved: {}", buffer),
+                            FlashLevel::Success,
+                        );
+                    }
+                }
+            }
             InputAction::BackendPath => {
                 if !buffer.is_empty() {
                     self.backend_path = PathBuf::from(buffer);
@@ -1360,6 +1379,23 @@ impl App {
                 if let Err(e) = self.save_project() {
                     self.flash(&format!("Save failed: {}", e), FlashLevel::Error);
                 }
+                return;
+            }
+            Action::SaveAs => {
+                let default_path = self
+                    .project_path
+                    .as_ref()
+                    .map(|p| p.to_string_lossy().to_string())
+                    .unwrap_or_else(|| {
+                        self.data_dir.join("project.json").to_string_lossy().to_string()
+                    });
+                self.input_state = InputState {
+                    active: true,
+                    prompt: "Save as:".to_string(),
+                    buffer: default_path,
+                    cursor: 0,
+                    action: InputAction::SaveAsPath,
+                };
                 return;
             }
             Action::OpenHelp => {

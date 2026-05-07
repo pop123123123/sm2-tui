@@ -23,6 +23,7 @@ pub fn render(area: Rect, buf: &mut Buffer) {
         ("F4", "param"),
         ("F5", "export"),
         ("^S", "save"),
+        ("^ShiftS", "as"),
         ("^O", "open"),
         ("^Q", "quit"),
     ];

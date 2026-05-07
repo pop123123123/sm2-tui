@@ -85,6 +85,7 @@ pub enum Action {
     ToggleVideo,
 
     Save,
+    SaveAs,
     OpenProject,
     NewProject,
 
@@ -139,6 +140,12 @@ fn shift_char(key: &KeyEvent, upper: char, lower: char) -> bool {
             && matches!(&key.code, KeyCode::Char(c) if *c == lower))
 }
 
+fn ctrl_shift(key: &KeyEvent, c: char) -> bool {
+    key.modifiers
+        .contains(KeyModifiers::CONTROL | KeyModifiers::SHIFT)
+        && matches!(key.code, KeyCode::Char(x) if x == c)
+}
+
 fn global_key(key: &KeyEvent) -> Option<Action> {
     match &key.code {
         KeyCode::Esc => Some(Action::Back),
@@ -148,7 +155,9 @@ fn global_key(key: &KeyEvent) -> Option<Action> {
         KeyCode::F(4) => Some(Action::OpenParams),
         KeyCode::F(5) => Some(Action::OpenExport),
         _ => {
-            if ctrl(key, 'q') {
+            if ctrl_shift(key, 'S') {
+                Some(Action::SaveAs)
+            } else if ctrl(key, 'q') {
                 Some(Action::Quit)
             } else if ctrl(key, 's') {
                 Some(Action::Save)

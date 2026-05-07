@@ -39,7 +39,7 @@ fn render_help(area: Rect, buf: &mut Buffer) {
 
     let lines = vec![
         Line::from(vec![Span::styled("Global", theme::title_style())]),
-        Line::from("  Ctrl+S Save    Ctrl+O Open    Ctrl+Q Quit"),
+        Line::from("  Ctrl+S Save    Ctrl+Shift+S Save As    Ctrl+O Open    Ctrl+Q Quit"),
         Line::from("  F1 Help  F2 Sources  F3 Speakers  F4 Params  F5 Export"),
         Line::from("  Esc  Close / Cancel"),
         Line::from(""),

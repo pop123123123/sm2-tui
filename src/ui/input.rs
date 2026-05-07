@@ -28,7 +28,12 @@ pub fn render(area: Rect, buf: &mut Buffer, state: &InputState) {
         .next()
         .map(|c| c.to_string())
         .unwrap_or_else(|| " ".to_string());
-    let after = &state.buffer[cursor_floor + at.len()..];
+    let after_start = if at.as_str() != " " {
+        (cursor_floor + at.len()).min(state.buffer.len())
+    } else {
+        cursor_floor.min(state.buffer.len())
+    };
+    let after = &state.buffer[after_start..];
 
     let mut input_spans = vec![
         Span::raw(before),

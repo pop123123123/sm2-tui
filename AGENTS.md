@@ -7,37 +7,91 @@ Sentence Mixing 2 Python CLI (`sm/`) as its backend. It provides an interactive
 interface for building video projects with multiple audio sources, speakers, and
 sentences.
 
-The crate name is `sm-tui`, edition 2021.
+The crate name is `sm-tui`, edition 2021. Both `src/lib.rs` (library target for
+integration tests) and `src/main.rs` (binary target) exist.
 
 ## Build & Run
 
 ```bash
-# Build
-cargo build
+cargo build                    # Build
+cargo run                      # Run the TUI
+cargo check                    # Quick type check
+cargo clippy                   # Lint
+cargo fmt                      # Format
+cargo test                     # Run all tests (~161 tests)
 
-# Run
-cargo run
+# Fast tests only (skip real-backend tests):
+cargo test --lib --tests -- --skip backend --skip scenario
 
-# Check types
-cargo check
-
-# Lint
-cargo clippy
-
-# Format
-cargo fmt
-
-# There are no tests currently — verify by building and running cargo check after changes.
+# Real backend pipeline test (requires Python backend + network):
+cargo test --test backend_cli_tests -- test_full_backend_pipeline
+cargo test --test scenario_tests  -- test_e2e_scenario
 ```
+
+## Test Architecture
+
+```
+tests/
+  common/mod.rs          — TestApp harness (mock backend channels, input simulation, event injection)
+  project_tests.rs       — 17 tests: serialization, SentenceStatus, AttemptStatus, GlobalParams defaults
+  action_tests.rs        — 54 tests: every keybinding → correct Action enum for all 7 dispatch layers
+  dispatch_global.rs     — 19 tests: Quit, Save, SaveAs, modal open/close, confirm, input flow
+  dispatch_sentences.rs  — 13 tests: nav, sentence CRUD, move, run pipeline, focus switching
+  dispatch_attempt.rs    — 11 tests: candidate nav, attempt management, UseCandidate chain
+  dispatch_modal.rs      — 21 tests: Sources/Speakers/Params/Help/Export modal actions
+  backend_events.rs      — 17 tests: synth→match→render cascade, errors, ingest, index, clone, diarize
+  schema_tests.rs        — 10 tests: every fixture JSON has expected field types and shape
+  backend_cli_tests.rs   —  4 tests: run real Python CLI, validate stdout is valid JSON (last-line for diarize)
+  scenario_tests.rs      —  1 test: full end-to-end via dispatch()+real backend (yt-ingest→index→clone→synth→match→render)
+  fixtures/              — 10 JSON files matching real Python CLI output shapes for schema validation
+```
+
+### TestApp harness (`tests/common/mod.rs`)
+
+- `TestApp::new()` — creates an `App` with mock backend channels (no real subprocesses)
+- `add_sentence_via_input(text)` — simulates the full input flow (open prompt → type → confirm)
+- `drain_cmds()` — collects all `BackendCmd` sent to the mock channel
+- `inject_event(event)` — sends a `BackendEvent` through the channel and processes it
+
+Use mock backend tests for dispatch/state logic. Use real backend tests (backend_cli_tests,
+scenario_tests) to catch JSON format drift and stdout/stderr contamination.
 
 ## Backend Communication Model
 
 The TUI executes the Python CLI (`sm/cli.py`) as subprocesses via `tokio`:
 
 - **Invocation**: `uv run python -m sm.cli <subcommand> ...` from the backend path.
-- **Stdout**: One JSON line on completion (`{"ok": true, ...}`).
+- **Stdout**: One JSON line on completion (`{"ok": true, ...}`). All diagnostic `print()`
+  calls in the Python backend MUST go to stderr (`file=sys.stderr`), never to stdout.
 - **Stderr**: JSON-line progress events (`{"event": "start"|"progress"|"done", ...}`).
 - **Fast reads**: Direct `rusqlite` queries on `sm_data/index.db` for listing sources/speakers.
+
+### Backend runners
+
+Two subprocess runners in `backend.rs`:
+
+| Runner | Behavior | Used by |
+|--------|----------|---------|
+| `run_command()` | Reads stdout **line-by-line**, keeps **last** line as JSON. Reads stderr line-by-line for progress events. | synth, match, index, **diarize** |
+| `run_command_no_progress()` | Reads **all** stdout via `wait_with_output()`, parses entire output as single JSON. | render, clone, ingest, yt-ingest, reconcile, render-video |
+
+`RunDiarize` was switched from `run_command_no_progress` to `run_command` because
+the Nemo library writes initialization logs to **stdout**, which would corrupt the
+JSON output if all stdout were parsed as a single value. Last-line parsing tolerates
+the Nemo log lines before the JSON.
+
+### JSON contract
+
+ALL `--json` commands MUST produce exactly one valid JSON line on stdout. Any `print()`
+to stdout alongside the JSON will corrupt the output and cause "Invalid JSON output".
+The Python backend was audited and fixed — all diagnostic output now goes to stderr.
+
+### Error reporting on non-zero exit
+
+When a Python subprocess exits non-zero, `run_command` now captures the last stderr line
+AND the stdout content (which contains the JSON error from `_fail`) to produce a
+meaningful error message. Previously the diagnostic was lost and only "Process exited
+with status: 1" was shown.
 
 The backend path is resolved in this priority order:
 1. CLI flag `--backend-path`
@@ -142,6 +196,34 @@ src/
 The full chain is: synth → match → render, each step automatically triggering
 the next on successful completion. 
 
+## Speaker Management
+
+Speakers exist in two places:
+1. **Python DB** (`sm_data/index.db` `speakers` table) — authoritative source, created by
+   yt-ingest, diarize+reconcile, etc.
+2. **`project.speakers`** — local mirror, auto-populated via `sync_speakers_from_db()`
+
+`sync_speakers_from_db()` is called after every backend task that may create speakers
+(ingest, index, clone, diarize) and on project load. It reads the DB speakers table
+and adds any missing entries to `project.speakers`.
+
+The Sources modal (F2) displays the assigned speaker label per source. The Speakers
+modal (F3) shows source counts and reference clip status. `p` in F3 previews the
+speaker's reference audio via mpv.
+
+`CloneSpeaker` automatically finds the first source audio for a speaker and passes it
+as `--ref` to the clone command, eliminating the need for manual reference selection.
+
+## Input Handling (UTF-8)
+
+Text input (`handle_input_key` in `app.rs`) uses character boundaries, not byte offsets:
+- Cursor movement (`Left`/`Right`) uses `floor_char_boundary`/`ceil_char_boundary`
+- `Backspace` removes the previous character using `floor_char_boundary(cursor - 1)`
+- `Char(c)` advances cursor by `c.len_utf8()` bytes
+- `input.rs` render uses `floor_char_boundary(cursor)` before slicing the buffer
+
+Multi-byte characters (é, à, ñ, emojis) are fully supported.
+
 ## Focus Model
 
 - `Focus::Sentences` — sentence list is active (Tab switches to Attempt)
@@ -149,15 +231,7 @@ the next on successful completion.
 - Modals: Sources (F2), Speakers (F3), Params (F4), Export (F5), Help (F1)
 - Esc always means "go back" (close modal, cancel input, dismiss confirm)
 - Text input mode preempts all other key handling
-
-## Keybinding Dispatch Chain
-
-`key_to_action()` dispatches in this priority:
-1. `global_key()` — Esc, F1–F5, Ctrl+Q/S/O/N
-2. If text input active → `input_key()` (only Enter/Noop)
-3. If mpv active → `mpv_key()` (Space/Stop/Seek/Volume)
-4. If modal open → `modal_key()` (modal-specific bindings)
-5. If focus is Sentences/Attempt → respective key function
+- Confirm dialog mode preempts all other key handling (Enter=Confirm, Esc=Cancel)
 
 ## Coding Conventions
 

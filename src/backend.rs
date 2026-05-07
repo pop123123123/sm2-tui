@@ -348,7 +348,7 @@ async fn run_backend_loop(
                         BackendCmd::RunDiarize { task_id, source_id } => {
                             let source_id_s = source_id.to_string();
                             let args = vec!["diarize", "--source-id", &source_id_s, "--json"];
-                            run_command_no_progress(&bp, &dd, task_id, &args, &tx).await
+                            run_command(&bp, &dd, task_id, &args, &tx).await
                         }
                         BackendCmd::RunReconcile { task_id } => {
                             let args = vec!["reconcile", "--json"];

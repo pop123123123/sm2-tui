@@ -48,6 +48,7 @@ pub struct App {
 
     pub mpv: Option<MpvHandle>,
     pub previewing_span: Option<usize>,
+    pub playing_label: Option<String>,
 
     pub flash: Option<FlashMessage>,
     pub should_quit: bool,
@@ -205,6 +206,7 @@ impl App {
             progress: None,
             mpv: None,
             previewing_span: None,
+            playing_label: None,
             flash: None,
             should_quit: false,
             scroll_offset: 0,
@@ -245,6 +247,7 @@ impl App {
             progress: None,
             mpv: None,
             previewing_span: None,
+            playing_label: None,
             flash: None,
             should_quit: false,
             scroll_offset: 0,
@@ -1343,6 +1346,9 @@ impl App {
 
         let handle = MpvHandle::play(Path::new(&attempt.output_wav))?;
         self.mpv = Some(handle);
+        self.previewing_span = None;
+        self.playing_label = Some("Playing output".to_string());
+        self.flash("Playing output", FlashLevel::Info);
         Ok(())
     }
 
@@ -1455,6 +1461,7 @@ impl App {
                 }
                 self.mpv = None;
                 self.previewing_span = None;
+                self.playing_label = None;
                 return;
             }
             Action::SeekForward => {
@@ -2234,7 +2241,40 @@ impl App {
                 );
             }
             Action::PreviewOutput => {
-                if let Err(e) = self.preview_output() {
+                let candidate_info = self
+                    .candidate_list_state
+                    .selected()
+                    .and_then(|sel| {
+                        self.selected_attempt()
+                            .and_then(|a| a.candidates.get(sel))
+                            .map(|c| (sel, c.path.clone()))
+                    });
+
+                if let Some((sel, path)) = candidate_info {
+                    if path.is_empty() || !Path::new(&path).exists() {
+                        self.flash(
+                            &format!("Candidate {} file not found", sel + 1),
+                            FlashLevel::Error,
+                        );
+                    } else {
+                        match MpvHandle::play(Path::new(&path)) {
+                            Ok(handle) => {
+                                self.mpv = Some(handle);
+                                self.previewing_span = None;
+                                self.playing_label =
+                                    Some(format!("Playing candidate {}", sel + 1));
+                                self.flash(
+                                    &format!("Playing candidate {}", sel + 1),
+                                    FlashLevel::Info,
+                                );
+                            }
+                            Err(e) => self.flash(
+                                &format!("Preview failed: {}", e),
+                                FlashLevel::Error,
+                            ),
+                        }
+                    }
+                } else if let Err(e) = self.preview_output() {
                     self.flash(&format!("Preview failed: {}", e), FlashLevel::Error);
                 }
             }

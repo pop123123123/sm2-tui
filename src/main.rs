@@ -108,6 +108,7 @@ fn run_event_loop(
         if mpv_dead {
             app.mpv = None;
             app.previewing_span = None;
+            app.playing_label = None;
         }
 
         // Draw the UI

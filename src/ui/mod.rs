@@ -71,7 +71,7 @@ pub fn render(frame: &mut Frame, app: &App) {
     }
 
     // Keybinding bar
-    keyhint::render(layout[2], buf);
+    keyhint::render(layout[2], buf, app.playing_label.as_deref());
 
     // Modal overlay
     if let Some(ref modal) = app.modal {

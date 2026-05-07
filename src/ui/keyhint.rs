@@ -5,8 +5,21 @@ use ratatui::widgets::{Paragraph, Widget};
 
 use crate::ui::theme;
 
-/// Render the bottom keybinding bar showing common shortcuts.
-pub fn render(area: Rect, buf: &mut Buffer) {
+pub fn render(area: Rect, buf: &mut Buffer, playing_label: Option<&str>) {
+    if let Some(label) = playing_label {
+        let line = Line::from(vec![
+            Span::styled("\u{25b6} ", theme::success_style()),
+            Span::styled(label, theme::accent_style()),
+            Span::styled(
+                "  [Space] pause  [s] stop  [\u{2190}/\u{2192}] seek  [\u{2191}/\u{2193}] vol",
+                theme::dim_style(),
+            ),
+        ]);
+        let p = Paragraph::new(line).style(theme::default_style());
+        p.render(area, buf);
+        return;
+    }
+
     let hints = vec![
         ("a", "add"),
         ("e", "edit"),

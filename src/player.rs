@@ -23,14 +23,14 @@ pub struct MpvHandle {
 impl MpvHandle {
     pub fn play(file: &Path) -> Result<Self> {
         let socket_path = PathBuf::from(format!("/tmp/sm-tui-mpv-{}.sock", std::process::id()));
+        let ipc_arg = format!("--input-ipc-server={}", socket_path.display());
 
         let _ = std::fs::remove_file(&socket_path);
 
         let child = Command::new("mpv")
             .args([
                 "--no-video",
-                "--input-ipc-server",
-                socket_path.to_str().unwrap(),
+                &ipc_arg,
                 "--quiet",
                 "--no-terminal",
                 file.to_str().unwrap(),
@@ -50,14 +50,14 @@ impl MpvHandle {
 
     pub fn play_segment(file: &Path, start_sec: f64, length_sec: f64) -> Result<Self> {
         let socket_path = PathBuf::from(format!("/tmp/sm-tui-mpv-{}.sock", std::process::id()));
+        let ipc_arg = format!("--input-ipc-server={}", socket_path.display());
 
         let _ = std::fs::remove_file(&socket_path);
 
         let child = Command::new("mpv")
             .args([
                 "--no-video",
-                "--input-ipc-server",
-                socket_path.to_str().unwrap(),
+                &ipc_arg,
                 "--quiet",
                 "--no-terminal",
                 "--start",

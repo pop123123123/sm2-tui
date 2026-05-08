@@ -3,6 +3,9 @@ name = "sm-tui"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+test-utils = []
+
 [dependencies]
 ratatui = "0.30"
 crossterm = "0.29"

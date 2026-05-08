@@ -6,6 +6,18 @@ use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static SOCKET_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn next_socket_path() -> PathBuf {
+    let counter = SOCKET_COUNTER.fetch_add(1, Ordering::Relaxed);
+    PathBuf::from(format!(
+        "/tmp/sm-tui-mpv-{}-{}.sock",
+        std::process::id(),
+        counter
+    ))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlaybackState {
@@ -22,7 +34,7 @@ pub struct MpvHandle {
 
 impl MpvHandle {
     pub fn play(file: &Path) -> Result<Self> {
-        let socket_path = PathBuf::from(format!("/tmp/sm-tui-mpv-{}.sock", std::process::id()));
+        let socket_path = next_socket_path();
         let ipc_arg = format!("--input-ipc-server={}", socket_path.display());
 
         let _ = std::fs::remove_file(&socket_path);
@@ -49,7 +61,7 @@ impl MpvHandle {
     }
 
     pub fn play_segment(file: &Path, start_sec: f64, length_sec: f64) -> Result<Self> {
-        let socket_path = PathBuf::from(format!("/tmp/sm-tui-mpv-{}.sock", std::process::id()));
+        let socket_path = next_socket_path();
         let ipc_arg = format!("--input-ipc-server={}", socket_path.display());
 
         let _ = std::fs::remove_file(&socket_path);

@@ -49,6 +49,7 @@ pub struct App {
     pub mpv: Option<MpvHandle>,
     pub previewing_span: Option<usize>,
     pub playing_label: Option<String>,
+    pub export_video: bool,
 
     pub flash: Option<FlashMessage>,
     pub should_quit: bool,
@@ -207,6 +208,7 @@ impl App {
             mpv: None,
             previewing_span: None,
             playing_label: None,
+            export_video: false,
             flash: None,
             should_quit: false,
             scroll_offset: 0,
@@ -248,6 +250,7 @@ impl App {
             mpv: None,
             previewing_span: None,
             playing_label: None,
+            export_video: false,
             flash: None,
             should_quit: false,
             scroll_offset: 0,
@@ -1891,9 +1894,69 @@ impl App {
                 Action::Confirm | Action::Back => self.modal = None,
                 _ => {}
             },
-            Modal::Export => {
-                self.modal = None;
-            }
+            Modal::Export => match &action {
+                Action::Up => {
+                    let n = self.project.sentences.len();
+                    if n > 0 {
+                        let sel = self
+                            .sentence_list_state
+                            .selected()
+                            .map(|s| s.saturating_sub(1))
+                            .unwrap_or(0);
+                        self.sentence_list_state.select(Some(sel));
+                    }
+                }
+                Action::Down => {
+                    let n = self.project.sentences.len();
+                    if n > 0 {
+                        let sel = self
+                            .sentence_list_state
+                            .selected()
+                            .map(|s| (s + 1).min(n - 1))
+                            .unwrap_or(0);
+                        self.sentence_list_state.select(Some(sel));
+                    }
+                }
+                Action::Top => {
+                    if !self.project.sentences.is_empty() {
+                        self.sentence_list_state.select(Some(0));
+                    }
+                }
+                Action::Bottom => {
+                    let n = self.project.sentences.len();
+                    if n > 0 {
+                        self.sentence_list_state.select(Some(n - 1));
+                    }
+                }
+                Action::ToggleExport => {
+                    if let Some(sentence) = self.selected_sentence_mut() {
+                        sentence.export_selected = !sentence.export_selected;
+                        self.dirty = true;
+                    }
+                }
+                Action::ToggleAllOn => {
+                    for s in &mut self.project.sentences {
+                        if s.selected_attempt()
+                            .map(|a| a.status.render == StepStatus::Done)
+                            .unwrap_or(false)
+                        {
+                            s.export_selected = true;
+                        }
+                    }
+                    self.dirty = true;
+                }
+                Action::ToggleAllOff => {
+                    for s in &mut self.project.sentences {
+                        s.export_selected = false;
+                    }
+                    self.dirty = true;
+                }
+                Action::ToggleVideo => {
+                    self.export_video = !self.export_video;
+                }
+                Action::Confirm | Action::Back => self.modal = None,
+                _ => {}
+            },
         }
     }
 

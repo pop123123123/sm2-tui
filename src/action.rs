@@ -256,6 +256,9 @@ fn params_modal_key(key: &KeyEvent) -> Option<Action> {
 }
 
 fn export_modal_key(key: &KeyEvent) -> Option<Action> {
+    if let Some(action) = navigation_and_modal_shared(key) {
+        return Some(action);
+    }
     match &key.code {
         KeyCode::Char(' ') => Some(Action::ToggleExport),
         KeyCode::Char('a') => Some(Action::ToggleAllOn),

@@ -154,13 +154,18 @@ src/
   player.rs        — mpv IPC via Unix domain socket for audio playback
                      — MpvHandle: play, play_segment, toggle_pause, seek, volume, is_alive, stop
                      — Unix-only (uses UnixStream), compile_error! on non-Unix
+                     — CRITICAL: --input-ipc-server=<path> requires the = sign; two separate
+                       args (--input-ipc-server <path>) causes mpv to exit instantly with a
+                       parse error. Use format!("--input-ipc-server={}", socket_path.display()).
   ui/
     mod.rs         — Root render(): vertical layout (status | main | keyhint | progress)
                      — Horizontal split: 30% left (sentences), 70% right (attempt)
                      — Overlays: modals, confirm, input, flash
     theme.rs       — Color constants (BG=Black, FG=White, ACCENT=Cyan, etc.) and style helpers
     status.rs      — Top bar: project name, counts, lambda params (right-aligned)
-    keyhint.rs     — Bottom bar: a:add e:edit d:del r:run p:preview F2:srcs ...
+    keyhint.rs     — Bottom bar: normal mode shows key shortcuts (a:add e:edit ...).
+                     — When audio is playing, shows ▶ Playing ... with mpv transport controls
+                       (Space pause, s stop, ←/→ seek, ↑/↓ vol). Controlled via playing_label field.
     progress.rs    — Progress Gauge widget during backend operations
     flash.rs       — Ephemeral notification at top of main area
     sentences.rs   — Left panel: List of sentences with status icons (○/◉/●/✕)
@@ -175,7 +180,7 @@ src/
 ## Key Data Model (project.rs)
 
 - **Project**: version, name, optional backend_path, GlobalParams, Vec<Source>, Vec<Speaker>, Vec<Sentence>
-- **Sentence**: uuid id, text, speaker_label, optional target_speaker_label, Vec<Attempt>, selected_attempt_idx
+- **Sentence**: uuid id, text, speaker_label, optional target_speaker_label, Vec<Attempt>, selected_attempt_idx, export_selected (bool, for Export modal)
 - **Attempt**: uuid id, tts_wav, candidate_index, plan_path, output_wav, params (lambda_*), candidates Vec<CandidateInfo>, status (synth/match_/render: StepStatus), optional error, optional metrics
 - **GlobalParams**: lambda_dur (0.10), lambda_cut (0.02), lambda_contiguity (0.01), n_candidates (5), keep_candidates (5), crossfade_ms (7)
 - **StepStatus**: NotStarted | Running | Done | Error
@@ -267,10 +272,40 @@ Multi-byte characters (é, à, ñ, emojis) are fully supported.
 ## mpv Integration
 
 - Spawned as a child process with `--input-ipc-server=/tmp/sm-tui-mpv-<pid>.sock`.
+- **The `=` sign is mandatory** — `--input-ipc-server <path>` as two separate
+  args causes mpv to exit instantly with a parse error. Always use
+  `format!("--input-ipc-server={}", path)`.
 - Controlled via JSON commands over Unix socket.
 - Supports play_segment (--start --length) for span preview.
 - `is_alive()` checks `child.try_wait()`; dead players are cleaned up in main loop.
 - `Drop` impl sends quit command and cleans up socket file.
+- stderr is `/dev/null` to suppress mpv's diagnostic output (hides real errors too).
+
+## Candidate Playback
+
+- **Attempt panel** (`Focus::Attempt`): pressing `p` plays the **highlighted candidate's TTS
+  file** (from `candidate.path`). If no candidate is highlighted (empty list or no selection),
+  falls back to playing the final `output_wav`.
+- **Sentences panel** (`Focus::Sentences`): pressing `p` plays the selected sentence's
+  final rendered output via `preview_output()`.
+- On playback start, `playing_label` is set (e.g. `"Playing candidate 1"`) and the keyhint
+  bar switches to show mpv transport controls.
+- `playing_label` is cleared when mpv finishes (detected via `is_alive()` in main loop) or
+  when the user presses `s` (Stop).
+- Span preview (`1`-`9`, `Shift+P`) sets `previewing_span` for timeline highlighting.
+  Playing a candidate/output clears `previewing_span`.
+
+## Export Modal (F5)
+
+- Shows a scrollable list of all sentences with `[*]`/`[ ]` selection markers and
+  `✓`/`·` render status icons.
+- **Space** toggles `export_selected` on the highlighted sentence.
+- **a** selects all sentences that have `render = Done`; **n** deselects all.
+- **v** toggles video export mode (`export_video` on App, shown as `Video`/`Audio only`).
+- **j/k/↑/↓** navigate, **g/G** jump to top/bottom, **Enter**/confirm closes (export stub),
+  **Esc** closes.
+- Header shows renderable count, selected count, and current mode.
+- `export_selected` is persisted in the project JSON (`#[serde(default)]`).
 
 ## Error Handling Philosophy
 

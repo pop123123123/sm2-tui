@@ -272,37 +272,81 @@ fn render_export(area: Rect, buf: &mut Buffer, app: &App) {
         })
         .count();
 
-    let lines = vec![
-        Line::from(vec![Span::styled(
-            format!(
-                "Sentences with renderable output: {}/{}",
-                done_count,
-                app.project.sentences.len()
+    let selected_count = app
+        .project
+        .sentences
+        .iter()
+        .filter(|s| s.export_selected)
+        .count();
+
+    let video_label = if app.export_video { "Video" } else { "Audio only" };
+
+    let mut lines = vec![
+        Line::from(vec![
+            Span::styled(
+                format!(
+                    "Renderable: {}/{}  Selected: {}  Mode: {}",
+                    done_count,
+                    app.project.sentences.len(),
+                    selected_count,
+                    video_label,
+                ),
+                theme::accent_style(),
             ),
-            theme::default_style(),
-        )]),
+        ]),
         Line::from(""),
-        Line::from(vec![
-            Span::styled("[Space]    ", theme::accent_style()),
-            Span::raw("Toggle sentence selection"),
-        ]),
-        Line::from(vec![
-            Span::styled("[a]        ", theme::accent_style()),
-            Span::raw("Select all"),
-        ]),
-        Line::from(vec![
-            Span::styled("[n]        ", theme::accent_style()),
-            Span::raw("Deselect all"),
-        ]),
-        Line::from(vec![
-            Span::styled("[v]        ", theme::accent_style()),
-            Span::raw("Toggle video mode"),
-        ]),
-        Line::from(vec![
-            Span::styled("[Enter]    ", theme::accent_style()),
-            Span::raw("Export selected"),
-        ]),
     ];
+
+    if app.project.sentences.is_empty() {
+        lines.push(Line::from(vec![Span::styled(
+            "No sentences yet",
+            theme::dim_style(),
+        )]));
+    } else {
+        for (i, s) in app.project.sentences.iter().enumerate() {
+            let has_render = s
+                .selected_attempt()
+                .map(|a| a.status.render == crate::project::StepStatus::Done)
+                .unwrap_or(false);
+            let marker = if Some(i) == app.sentence_list_state.selected() {
+                "\u{2503}"
+            } else {
+                " "
+            };
+            let export_mark = if s.export_selected { "[*]" } else { "[ ]" };
+            let status = if has_render { "\u{2713}" } else { "\u{00b7}" };
+            let text = crate::ui::widgets::truncate(&s.text, 40);
+            let line = format!(
+                "{} {} {} {:<40}",
+                marker, export_mark, status, text
+            );
+            lines.push(Line::from(if s.export_selected && has_render {
+                Span::styled(line, theme::success_style())
+            } else if has_render {
+                Span::styled(line, theme::default_style())
+            } else {
+                Span::styled(line, theme::dim_style())
+            }));
+        }
+    }
+
+    lines.push(Line::from(""));
+    lines.push(Line::from(vec![
+        Span::styled("[Space] ", theme::accent_style()),
+        Span::raw("Toggle  "),
+        Span::styled("[a] ", theme::accent_style()),
+        Span::raw("Select all  "),
+        Span::styled("[n] ", theme::accent_style()),
+        Span::raw("Deselect all  "),
+        Span::styled("[v] ", theme::accent_style()),
+        Span::raw("Video mode"),
+    ]));
+    lines.push(Line::from(vec![
+        Span::styled("[Enter] ", theme::accent_style()),
+        Span::raw("Export  "),
+        Span::styled("[Esc] ", theme::accent_style()),
+        Span::raw("Close"),
+    ]));
 
     Paragraph::new(lines).render(inner, buf);
 }

@@ -106,6 +106,8 @@ pub struct Sentence {
     pub attempts: Vec<Attempt>,
     #[serde(default)]
     pub selected_attempt_idx: Option<usize>,
+    #[serde(default)]
+    pub export_selected: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -265,6 +267,7 @@ impl Sentence {
             target_speaker_label: None,
             attempts: Vec::new(),
             selected_attempt_idx: None,
+            export_selected: false,
         }
     }
 

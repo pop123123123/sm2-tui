@@ -282,7 +282,8 @@ async fn run_backend_loop(
                                 let cf = crossfade_ms.to_string();
                                 let args = vec![
                                     "render", "--plan", &plan_path, "--out", &out_wav,
-                                    "--crossfade", &cf, "--json",
+                                    // "--crossfade", &cf,
+                                     "--json",
                                 ];
                                 run_command_no_progress(&bp, &dd, task_id, &args, &tx).await
                             } else {

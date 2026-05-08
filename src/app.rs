@@ -15,6 +15,8 @@ use crate::project::{
     ProjectSpeaker, Sentence, SentenceStatus, StepStatus,
 };
 
+const DEFAULT_PROJECT_FILENAME: &str = "project.json";
+
 // ---------------------------------------------------------------------------
 // Application state
 // ---------------------------------------------------------------------------
@@ -41,7 +43,7 @@ pub struct App {
     pub span_list_state: ListState,
 
     pub backend: Backend,
-    pub backend_cmd_tx: tokio::sync::mpsc::UnboundedSender<BackendCmd>,
+    pub(crate) backend_cmd_tx: tokio::sync::mpsc::UnboundedSender<BackendCmd>,
     pub active_tasks: HashMap<u64, ActiveTask>,
     pub next_task_id: u64,
     pub progress: Option<ProgressInfo>,
@@ -53,7 +55,6 @@ pub struct App {
 
     pub flash: Option<FlashMessage>,
     pub should_quit: bool,
-    pub scroll_offset: usize,
 }
 
 // ---------------------------------------------------------------------------
@@ -90,10 +91,10 @@ pub enum InputAction {
     AddSource { speaker_label: String },
     AddSpeaker,
     ProjectName,
-    OutputPath,
     SaveAsPath,
     BackendPath,
     UrlIngest { speaker_label: String },
+    FileIngest { speaker_label: String },
 }
 
 #[derive(Debug, Clone)]
@@ -211,7 +212,6 @@ impl App {
             export_video: false,
             flash: None,
             should_quit: false,
-            scroll_offset: 0,
         })
     }
 
@@ -253,7 +253,6 @@ impl App {
             export_video: false,
             flash: None,
             should_quit: false,
-            scroll_offset: 0,
         }
     }
 
@@ -399,15 +398,16 @@ impl App {
     // Verify cache files
     // -----------------------------------------------------------------------
 
-    pub fn verify_cache_files(&self, _attempt: &Attempt, _data_dir: &Path) -> AttemptStatus {
+    pub fn verify_cache_files(attempt: &Attempt, data_dir: &Path) -> AttemptStatus {
+        let _ = data_dir;
         let mut status = AttemptStatus::default();
-        if !_attempt.tts_wav.is_empty() && Path::new(&_attempt.tts_wav).exists() {
+        if !attempt.tts_wav.is_empty() && Path::new(&attempt.tts_wav).exists() {
             status.synth = StepStatus::Done;
         }
-        if !_attempt.plan_path.is_empty() && Path::new(&_attempt.plan_path).exists() {
+        if !attempt.plan_path.is_empty() && Path::new(&attempt.plan_path).exists() {
             status.match_ = StepStatus::Done;
         }
-        if !_attempt.output_wav.is_empty() && Path::new(&_attempt.output_wav).exists() {
+        if !attempt.output_wav.is_empty() && Path::new(&attempt.output_wav).exists() {
             status.render = StepStatus::Done;
         }
         status
@@ -420,7 +420,7 @@ impl App {
     fn save_project(&mut self) -> Result<()> {
         let path = match &self.project_path {
             Some(p) => p.clone(),
-            None => self.data_dir.join("project.json"),
+            None => self.data_dir.join(DEFAULT_PROJECT_FILENAME),
         };
         self.project.save(&path)?;
         self.project_path = Some(path.clone());
@@ -441,9 +441,11 @@ impl App {
         self.sync_speakers_from_db();
         self.flash("Project loaded", FlashLevel::Success);
 
-        for sentence in &self.project.sentences {
-            for attempt in &sentence.attempts {
-                let _status = self.verify_cache_files(attempt, &self.data_dir);
+        let data_dir = self.data_dir.clone();
+        for sentence in &mut self.project.sentences {
+            for attempt in &mut sentence.attempts {
+                let actual = Self::verify_cache_files(attempt, &data_dir);
+                attempt.status = actual;
             }
         }
 
@@ -559,7 +561,6 @@ impl App {
                     }
                 }
             }
-            InputAction::OutputPath => {}
             InputAction::SaveAsPath => {
                 if !buffer.is_empty() {
                     let path = PathBuf::from(&buffer);
@@ -580,7 +581,11 @@ impl App {
             }
             InputAction::BackendPath => {
                 if !buffer.is_empty() {
-                    self.backend_path = PathBuf::from(buffer);
+                    self.backend_path = PathBuf::from(&buffer);
+                    self.flash(
+                        &format!("Backend path set to: {}", buffer),
+                        FlashLevel::Info,
+                    );
                 }
             }
             InputAction::UrlIngest { speaker_label } => {
@@ -603,6 +608,28 @@ impl App {
                         source_id: None,
                     });
                     self.flash("Downloading…", FlashLevel::Info);
+                }
+            }
+            InputAction::FileIngest { speaker_label } => {
+                if !buffer.is_empty() {
+                    let speaker_label = speaker_label.clone();
+                    let path = buffer.clone();
+                    let task_id = self.alloc_task_id();
+                    self.active_tasks.insert(
+                        task_id,
+                        ActiveTask {
+                            sentence_id: None,
+                            attempt_id: None,
+                            step: "ingest".to_string(),
+                        },
+                    );
+                    let _ = self.backend_cmd_tx.send(BackendCmd::RunIngest {
+                        task_id,
+                        audio_path: path,
+                        speaker_label,
+                        source_id: None,
+                    });
+                    self.flash("Ingesting file…", FlashLevel::Info);
                 }
             }
         }
@@ -939,6 +966,7 @@ impl App {
             attempt_id: attempt_id.to_string(),
             plan_path: plan_path.to_string(),
             out_wav: output_wav.to_string(),
+            crossfade_ms: self.project.global_params.crossfade_ms,
         };
 
         self.backend_cmd_tx.send(cmd).ok();
@@ -1103,26 +1131,24 @@ impl App {
 
     pub fn handle_backend_event(&mut self, event: BackendEvent) {
         match event {
-            BackendEvent::TaskStarted { task_id, step } => {
+            BackendEvent::TaskStarted { step, .. } => {
                 self.progress = Some(ProgressInfo {
                     step,
                     percent: 0,
                     label: String::new(),
                 });
-                let _ = task_id;
             }
             BackendEvent::Progress {
-                task_id,
                 step,
                 percent,
                 label,
+                ..
             } => {
                 self.progress = Some(ProgressInfo {
                     step,
                     percent: percent as u16,
                     label,
                 });
-                let _ = task_id;
             }
             BackendEvent::TaskDone { task_id, result } => {
                 let task = self.active_tasks.remove(&task_id);
@@ -1136,6 +1162,14 @@ impl App {
                         match task.step.as_str() {
                             "ingest" | "yt_ingest" => {
                                 let source_id = result["source_id"].as_i64().unwrap_or(0);
+                                if source_id <= 0 {
+                                    self.flash("Ingest failed: invalid source_id", FlashLevel::Error);
+                                    return;
+                                }
+                                if self.project.sources.iter().any(|s| s.source_id == source_id) {
+                                    self.flash("Ingest failed: duplicate source_id", FlashLevel::Error);
+                                    return;
+                                }
                                 let speaker_id = result["speaker_id"].as_i64().unwrap_or(0);
                                 let label = result
                                     .get("title")
@@ -1213,6 +1247,19 @@ impl App {
                                     self.flash("Clone complete", FlashLevel::Success);
                                     self.sync_speakers_from_db();
                                 }
+                            }
+                            "render_video" => {
+                                let output = result["output"]
+                                    .as_str()
+                                    .unwrap_or("video.mp4");
+                                self.flash(
+                                    &format!("Exported: {}", output),
+                                    FlashLevel::Success,
+                                );
+                            }
+                            "reconcile" => {
+                                self.sync_speakers_from_db();
+                                self.flash("Reconcile complete", FlashLevel::Success);
                             }
                             _ => {}
                         }
@@ -1364,16 +1411,19 @@ impl App {
 
         let p = &mut self.project.global_params;
         match self.param_index {
-            0 => p.lambda_dur = (p.lambda_dur + delta).max(0.0),
-            1 => p.lambda_cut = (p.lambda_cut + delta).max(0.0),
-            2 => p.lambda_contiguity = (p.lambda_contiguity + delta).max(0.0),
+            0 => p.lambda_dur = (p.lambda_dur + delta).clamp(0.0, 1.0),
+            1 => p.lambda_cut = (p.lambda_cut + delta).clamp(0.0, 0.5),
+            2 => p.lambda_contiguity = (p.lambda_contiguity + delta).clamp(0.0, 0.5),
             3 => {
-                let new_val = (p.n_candidates as f64 + delta).max(1.0) as u32;
+                let new_val = ((p.n_candidates as f64 + delta).max(1.0) as u32).min(20);
                 p.n_candidates = new_val;
+                if p.keep_candidates > p.n_candidates {
+                    p.keep_candidates = p.n_candidates;
+                }
             }
             4 => {
                 let new_val = (p.keep_candidates as f64 + delta).max(0.0) as u32;
-                p.keep_candidates = new_val;
+                p.keep_candidates = new_val.min(p.n_candidates);
             }
             _ => {}
         }
@@ -1389,13 +1439,27 @@ impl App {
                 } else {
                     p.n_candidates.saturating_sub(step)
                 }
-                .max(1);
+                .max(1)
+                .min(20);
+                if p.keep_candidates > p.n_candidates {
+                    p.keep_candidates = p.n_candidates;
+                }
             }
             4 => {
                 p.keep_candidates = if increase {
                     p.keep_candidates.saturating_add(step)
                 } else {
                     p.keep_candidates.saturating_sub(step)
+                };
+                if p.keep_candidates > p.n_candidates {
+                    p.keep_candidates = p.n_candidates;
+                }
+            }
+            5 => {
+                p.crossfade_ms = if increase {
+                    p.crossfade_ms.saturating_add(step)
+                } else {
+                    p.crossfade_ms.saturating_sub(step)
                 };
             }
             _ => {}
@@ -1433,7 +1497,7 @@ impl App {
                     .as_ref()
                     .map(|p| p.to_string_lossy().to_string())
                     .unwrap_or_else(|| {
-                        self.data_dir.join("project.json").to_string_lossy().to_string()
+                        self.data_dir.join(DEFAULT_PROJECT_FILENAME).to_string_lossy().to_string()
                     });
                 self.input_state = InputState {
                     active: true,
@@ -1731,6 +1795,37 @@ impl App {
                         self.flash("Diarization started...", FlashLevel::Info);
                     }
                 }
+                Action::IngestSource => {
+                    let speaker_label = self
+                        .source_list_state
+                        .selected()
+                        .and_then(|idx| self.project.sources.get(idx))
+                        .and_then(|s| {
+                            self.project.speakers.iter().find(|sp| sp.speaker_id == s.speaker_id)
+                        })
+                        .map(|sp| sp.label.clone())
+                        .unwrap_or_default();
+                    self.input_state = InputState {
+                        active: true,
+                        prompt: "Audio file path:".to_string(),
+                        buffer: String::new(),
+                        cursor: 0,
+                        action: InputAction::FileIngest { speaker_label },
+                    };
+                }
+                Action::Reconcile => {
+                    let task_id = self.alloc_task_id();
+                    self.active_tasks.insert(
+                        task_id,
+                        ActiveTask {
+                            sentence_id: None,
+                            attempt_id: None,
+                            step: "reconcile".to_string(),
+                        },
+                    );
+                    let _ = self.backend_cmd_tx.send(BackendCmd::RunReconcile { task_id });
+                    self.flash("Reconciling...", FlashLevel::Info);
+                }
                 Action::Back => self.modal = None,
                 _ => {}
             },
@@ -1857,6 +1952,29 @@ impl App {
                         }
                     }
                 }
+                Action::RenameSpeaker => {
+                    let speaker_id = self
+                        .speaker_list_state
+                        .selected()
+                        .and_then(|idx| self.project.speakers.get(idx).map(|s| s.speaker_id));
+                    if let Some(sid) = speaker_id {
+                        let label = self
+                            .project
+                            .speakers
+                            .iter()
+                            .find(|s| s.speaker_id == sid)
+                            .map(|s| s.label.clone())
+                            .unwrap_or_default();
+                        let cursor = label.len();
+                        self.input_state = InputState {
+                            active: true,
+                            prompt: "Rename speaker:".to_string(),
+                            buffer: label,
+                            cursor,
+                            action: InputAction::RenameSpeaker { speaker_id: sid },
+                        };
+                    }
+                }
                 Action::Back => self.modal = None,
                 _ => {}
             },
@@ -1867,7 +1985,7 @@ impl App {
                     }
                 }
                 Action::Down => {
-                    if self.param_index < 4 {
+                    if self.param_index < 5 {
                         self.param_index += 1;
                     }
                 }
@@ -1877,6 +1995,7 @@ impl App {
                     2 => self.adjust_param_f64(false, 0.001),
                     3 => self.adjust_param_u32(false, 1),
                     4 => self.adjust_param_u32(false, 1),
+                    5 => self.adjust_param_u32(false, 1),
                     _ => {}
                 },
                 Action::Increase => match self.param_index {
@@ -1885,6 +2004,7 @@ impl App {
                     2 => self.adjust_param_f64(true, 0.001),
                     3 => self.adjust_param_u32(true, 1),
                     4 => self.adjust_param_u32(true, 1),
+                    5 => self.adjust_param_u32(true, 1),
                     _ => {}
                 },
                 Action::ResetParams => {
@@ -1954,7 +2074,60 @@ impl App {
                 Action::ToggleVideo => {
                     self.export_video = !self.export_video;
                 }
-                Action::Confirm | Action::Back => self.modal = None,
+                Action::Confirm => {
+                    let sentences: Vec<(String, String)> = self
+                        .project
+                        .sentences
+                        .iter()
+                        .filter(|s| s.export_selected)
+                        .filter_map(|s| {
+                            s.selected_attempt().and_then(|a| {
+                                if a.status.render == StepStatus::Done && !a.plan_path.is_empty() {
+                                    Some((s.id.clone(), a.plan_path.clone()))
+                                } else {
+                                    None
+                                }
+                            })
+                        })
+                        .collect();
+
+                    if sentences.is_empty() {
+                        self.flash("No rendered sentences selected for export", FlashLevel::Info);
+                        self.modal = None;
+                        return;
+                    }
+
+                    let n = sentences.len();
+                    for (sid, plan_path) in sentences {
+                        let out_video = self
+                            .data_dir
+                            .join("video")
+                            .join(format!("{}.mp4", sid));
+                        if let Some(parent) = out_video.parent() {
+                            let _ = std::fs::create_dir_all(parent);
+                        }
+                        let task_id = self.alloc_task_id();
+                        self.active_tasks.insert(
+                            task_id,
+                            ActiveTask {
+                                sentence_id: Some(sid.clone()),
+                                attempt_id: None,
+                                step: "render_video".to_string(),
+                            },
+                        );
+                        let _ = self.backend_cmd_tx.send(BackendCmd::RunRenderVideo {
+                            task_id,
+                            plan_path: plan_path.clone(),
+                            out_video: out_video.to_string_lossy().to_string(),
+                        });
+                    }
+                    self.flash(
+                        &format!("Exporting {} sentence{}...", n, if n > 1 { "s" } else { "" }),
+                        FlashLevel::Info,
+                    );
+                    self.modal = None;
+                }
+                Action::Back => self.modal = None,
                 _ => {}
             },
         }
@@ -2078,7 +2251,10 @@ impl App {
                     }
                 }
             }
-            Action::SelectSentence => self.focus = Focus::Attempt,
+            Action::SelectSentence => {
+                self.focus = Focus::Attempt;
+                self.candidate_list_state.select(Some(0));
+            }
             Action::RunPipeline => {
                 if let Some(sid) = self.selected_sentence_id() {
                     self.run_pipeline(sid);
@@ -2108,7 +2284,7 @@ impl App {
             Action::OpenProject => {
                 let default = self
                     .data_dir
-                    .join("project.json")
+                    .join(DEFAULT_PROJECT_FILENAME)
                     .to_string_lossy()
                     .to_string();
                 self.input_state = InputState {
@@ -2135,6 +2311,29 @@ impl App {
             Action::PreviewOutput => {
                 if let Err(e) = self.preview_output() {
                     self.flash(&format!("Preview failed: {}", e), FlashLevel::Error);
+                }
+            }
+            Action::ChangeTargetSpeaker => {
+                let speakers: Vec<String> =
+                    self.project.speakers.iter().map(|s| s.label.clone()).collect();
+                if let Some(sentence) = self.selected_sentence_mut() {
+                    if !speakers.is_empty() {
+                        let next = if let Some(ref current) = sentence.target_speaker_label {
+                            let pos = speakers
+                                .iter()
+                                .position(|l| l == current)
+                                .unwrap_or(0);
+                            (pos + 1) % speakers.len()
+                        } else {
+                            0
+                        };
+                        sentence.target_speaker_label = Some(speakers[next].clone());
+                        self.dirty = true;
+                        self.flash(
+                            &format!("Target speaker: {}", speakers[next]),
+                            FlashLevel::Info,
+                        );
+                    }
                 }
             }
             _ => {}
@@ -2176,6 +2375,7 @@ impl App {
                 if let Some(sid) = self.selected_sentence_id() {
                     self.run_pipeline(sid);
                 }
+                self.candidate_list_state.select(Some(0));
             }
             Action::NextAttempt => {
                 let slen = self
@@ -2190,6 +2390,7 @@ impl App {
                     sentence.selected_attempt_idx = Some((current + 1).min(slen - 1));
                     self.dirty = true;
                 }
+                self.candidate_list_state.select(Some(0));
             }
             Action::PrevAttempt => {
                 if let Some(sentence) = self.selected_sentence_mut() {
@@ -2199,10 +2400,10 @@ impl App {
                         self.dirty = true;
                     }
                 }
+                self.candidate_list_state.select(Some(0));
             }
             Action::SelectAttempt => {
-                // Collect attempt info before mutable borrow of dirty
-                let sid = self.selected_sentence_id();
+                let _sid = self.selected_sentence_id();
                 if let Some(sentence) = self.selected_sentence_mut() {
                     if let Some(attempt) = sentence.selected_attempt_mut() {
                         attempt.selected = true;
@@ -2213,7 +2414,6 @@ impl App {
                     }
                 }
                 self.dirty = true;
-                let _ = sid;
             }
             Action::DeleteAttempt => {
                 let info = self
@@ -2372,7 +2572,7 @@ impl App {
             Action::OpenProject => {
                 let default = self
                     .data_dir
-                    .join("project.json")
+                    .join(DEFAULT_PROJECT_FILENAME)
                     .to_string_lossy()
                     .to_string();
                 self.input_state = InputState {
@@ -2400,6 +2600,96 @@ impl App {
                 if let Some(sid) = self.selected_sentence_id() {
                     self.run_pipeline(sid);
                 }
+            }
+            Action::ChangeTargetSpeaker => {
+                let speakers: Vec<String> =
+                    self.project.speakers.iter().map(|s| s.label.clone()).collect();
+                if let Some(sentence) = self.selected_sentence_mut() {
+                    if !speakers.is_empty() {
+                        let next = if let Some(ref current) = sentence.target_speaker_label {
+                            let pos = speakers
+                                .iter()
+                                .position(|l| l == current)
+                                .unwrap_or(0);
+                            (pos + 1) % speakers.len()
+                        } else {
+                            0
+                        };
+                        sentence.target_speaker_label = Some(speakers[next].clone());
+                        self.dirty = true;
+                        self.flash(
+                            &format!("Target speaker: {}", speakers[next]),
+                            FlashLevel::Info,
+                        );
+                    }
+                }
+            }
+            Action::RerunSynth => {
+                if let Some(sid) = self.selected_sentence_id() {
+                    self.run_pipeline(sid);
+                }
+            }
+            Action::Rematch => {
+                let (sid, aid, tts_wav, plan_path, text, speaker_label, target_label, ld, lc, lg) =
+                    {
+                        let sentence = match self.selected_sentence() {
+                            Some(s) => s,
+                            None => return,
+                        };
+                        let attempt = match sentence.selected_attempt() {
+                            Some(a) => a,
+                            None => return,
+                        };
+                        if attempt.tts_wav.is_empty() {
+                            self.flash("No TTS file for rematch", FlashLevel::Error);
+                            return;
+                        }
+                        (
+                            sentence.id.clone(),
+                            attempt.id.clone(),
+                            attempt.tts_wav.clone(),
+                            attempt.plan_path.clone(),
+                            sentence.text.clone(),
+                            sentence.speaker_label.clone(),
+                            sentence.target_speaker_label.clone(),
+                            attempt.lambda_dur,
+                            attempt.lambda_cut,
+                            attempt.lambda_contiguity,
+                        )
+                    };
+                if let Some(sentence) = self.project.sentence_mut(&sid) {
+                    if let Some(attempt) = sentence.attempts.iter_mut().find(|a| a.id == aid) {
+                        attempt.status.match_ = StepStatus::Running;
+                        attempt.status.render = StepStatus::NotStarted;
+                    }
+                }
+                self.send_match_step(
+                    &sid, &aid, &tts_wav, &plan_path, &text, &speaker_label,
+                    target_label.as_deref(), ld, lc, lg,
+                );
+            }
+            Action::Rerender => {
+                let (sid, aid, plan_path, output_wav) = {
+                    let sentence = match self.selected_sentence() {
+                        Some(s) => s,
+                        None => return,
+                    };
+                    let attempt = match sentence.selected_attempt() {
+                        Some(a) => a,
+                        None => return,
+                    };
+                    if attempt.plan_path.is_empty() {
+                        self.flash("No plan file for rerender", FlashLevel::Error);
+                        return;
+                    }
+                    (
+                        sentence.id.clone(),
+                        attempt.id.clone(),
+                        attempt.plan_path.clone(),
+                        attempt.output_wav.clone(),
+                    )
+                };
+                self.send_render_step(&sid, &aid, &plan_path, &output_wav);
             }
             _ => {}
         }

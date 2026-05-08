@@ -6,6 +6,7 @@ use ratatui::widgets::{Block, Clear, List, ListItem, Paragraph, Widget};
 use crate::action::Modal;
 use crate::app::App;
 use crate::ui::theme;
+use crate::ui::widgets;
 
 pub fn render(area: Rect, buf: &mut Buffer, modal: &Modal, app: &App) {
     match modal {
@@ -99,7 +100,7 @@ fn render_sources(area: Rect, buf: &mut Buffer, app: &App) {
                 .find(|sp| sp.speaker_id == s.speaker_id)
                 .map(|sp| sp.label.as_str())
                 .unwrap_or("?");
-            let dur = format_duration(s.duration_ms);
+            let dur = widgets::format_duration(s.duration_ms);
             let indexed = if s.indexed { " [I]" } else { "" };
             let diarized = if s.diarized { " [D]" } else { "" };
             let text = format!(
@@ -193,7 +194,7 @@ fn render_speakers(area: Rect, buf: &mut Buffer, app: &App) {
         1,
     );
     let hint = Line::from(vec![Span::styled(
-        "[a] add  [c] clone  [d] delete  [p] preview",
+        "[a] add  [c] clone  [d] delete  [p] preview  [r] rename",
         theme::dim_style(),
     )]);
     Paragraph::new(hint).render(hint_area, buf);
@@ -206,17 +207,17 @@ fn render_params(area: Rect, buf: &mut Buffer, app: &App) {
     let params: Vec<(&str, String, &str)> = vec![
         (
             "λ_dur",
-            format_double(p.lambda_dur, 2),
+            widgets::format_double(p.lambda_dur, 2),
             "Duration mismatch weight",
         ),
         (
             "λ_cut",
-            format_double(p.lambda_cut, 3),
+            widgets::format_double(p.lambda_cut, 3),
             "Cut boundary penalty",
         ),
         (
             "λ_contiguity",
-            format_double(p.lambda_contiguity, 3),
+            widgets::format_double(p.lambda_contiguity, 3),
             "Contiguity bonus per frame",
         ),
         (
@@ -228,6 +229,11 @@ fn render_params(area: Rect, buf: &mut Buffer, app: &App) {
             "keep",
             p.keep_candidates.to_string(),
             "Candidates to keep after CER selection",
+        ),
+        (
+            "crossfade",
+            format!("{}ms", p.crossfade_ms),
+            "Crossfade duration between segments",
         ),
     ];
 
@@ -349,20 +355,4 @@ fn render_export(area: Rect, buf: &mut Buffer, app: &App) {
     ]));
 
     Paragraph::new(lines).render(inner, buf);
-}
-
-fn format_duration(ms: i64) -> String {
-    if ms == 0 {
-        return "---".to_string();
-    }
-    let secs = ms as f64 / 1000.0;
-    let m = (secs / 60.0) as i64;
-    let s = secs % 60.0;
-    format!("{}:{:05.2}", m, s)
-}
-
-fn format_double(val: f64, decimals: usize) -> String {
-    let factor = 10f64.powi(decimals as i32);
-    let rounded = (val * factor).round() / factor;
-    format!("{:.prec$}", rounded, prec = decimals)
 }

@@ -82,3 +82,21 @@ pub fn format_ms(ms: i64) -> String {
     let secs = total_secs % 60.0;
     format!("{}:{:05.2}", minutes, secs)
 }
+
+/// Format a duration in ms as mm:ss.ms, or "---" if zero.
+pub fn format_duration(ms: i64) -> String {
+    if ms == 0 {
+        return "---".to_string();
+    }
+    let secs = ms as f64 / 1000.0;
+    let m = (secs / 60.0) as i64;
+    let s = secs % 60.0;
+    format!("{}:{:05.2}", m, s)
+}
+
+/// Format a f64 with a given number of decimals.
+pub fn format_double(val: f64, decimals: usize) -> String {
+    let factor = 10f64.powi(decimals as i32);
+    let rounded = (val * factor).round() / factor;
+    format!("{:.prec$}", rounded, prec = decimals)
+}

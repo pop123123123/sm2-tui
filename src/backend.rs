@@ -38,6 +38,7 @@ pub enum BackendCmd {
         attempt_id: String,
         plan_path: String,
         out_wav: String,
+        crossfade_ms: u32,
     },
     RunIndex {
         task_id: u64,
@@ -111,7 +112,6 @@ pub struct Backend {
     pub data_dir: PathBuf,
     cmd_tx: mpsc::UnboundedSender<BackendCmd>,
     event_rx: mpsc::UnboundedReceiver<BackendEvent>,
-    next_task_id: u64,
 }
 
 impl Backend {
@@ -138,16 +138,9 @@ impl Backend {
                 data_dir,
                 cmd_tx,
                 event_rx,
-                next_task_id: 0,
             },
             ui_cmd_tx,
         )
-    }
-
-    /// Send a command to the background thread. The command must already have
-    /// a `task_id` set by the caller.
-    pub fn send(&mut self, cmd: BackendCmd) {
-        let _ = self.cmd_tx.send(cmd);
     }
 
     /// Poll for events (non-blocking, called from the UI thread)
@@ -174,7 +167,6 @@ impl Backend {
                 data_dir: PathBuf::from("/tmp/sm-test/data"),
                 cmd_tx,
                 event_rx,
-                next_task_id: 0,
             },
             ui_cmd_tx,
             cmd_rx,
@@ -283,11 +275,22 @@ async fn run_backend_loop(
                             task_id,
                             plan_path,
                             out_wav,
+                            crossfade_ms,
                             ..
                         } => {
-                            let args =
-                                vec!["render", "--plan", &plan_path, "--out", &out_wav, "--json"];
-                            run_command_no_progress(&bp, &dd, task_id, &args, &tx).await
+                            if crossfade_ms > 0 {
+                                let cf = crossfade_ms.to_string();
+                                let args = vec![
+                                    "render", "--plan", &plan_path, "--out", &out_wav,
+                                    "--crossfade", &cf, "--json",
+                                ];
+                                run_command_no_progress(&bp, &dd, task_id, &args, &tx).await
+                            } else {
+                                let args = vec![
+                                    "render", "--plan", &plan_path, "--out", &out_wav, "--json",
+                                ];
+                                run_command_no_progress(&bp, &dd, task_id, &args, &tx).await
+                            }
                         }
                         BackendCmd::RunIndex {
                             task_id,
@@ -446,6 +449,11 @@ async fn run_command(
         let mut lines = reader.lines();
         let mut result = String::new();
         while let Ok(Some(line)) = lines.next_line().await {
+            if !result.is_empty() && serde_json::from_str::<serde_json::Value>(&line).is_ok() {
+                eprintln!(
+                    "WARNING: run_command stdout: prior JSON line overwritten by new valid JSON line"
+                );
+            }
             result = line;
         }
         result

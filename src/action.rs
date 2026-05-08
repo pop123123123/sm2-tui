@@ -70,11 +70,14 @@ pub enum Action {
     AssignSpeaker,
     IndexSource,
     DiarizeSource,
+    IngestSource,
+    Reconcile,
 
     AddSpeaker,
     CloneSpeaker,
     DeleteSpeaker,
     PreviewSpeaker,
+    RenameSpeaker,
 
     Decrease,
     Increase,
@@ -158,7 +161,7 @@ fn global_key(key: &KeyEvent) -> Option<Action> {
         _ => {
             if ctrl_shift(key, 'S') {
                 Some(Action::SaveAs)
-            } else if ctrl(key, 'q') {
+            } else if ctrl(key, 'q') || ctrl(key, 'c') {
                 Some(Action::Quit)
             } else if ctrl(key, 's') {
                 Some(Action::Save)
@@ -218,10 +221,14 @@ fn sources_modal_key(key: &KeyEvent) -> Option<Action> {
     if let Some(action) = navigation_and_modal_shared(key) {
         return Some(action);
     }
+    if ctrl(key, 'z') {
+        return Some(Action::Reconcile);
+    }
     match &key.code {
         KeyCode::Char('a') => Some(Action::AddSource),
         KeyCode::Char('c') => Some(Action::AssignSpeaker),
         KeyCode::Char('d') => Some(Action::DeleteSource),
+        KeyCode::Char('f') => Some(Action::IngestSource),
         KeyCode::Char('i') => Some(Action::IndexSource),
         KeyCode::Char('r') => Some(Action::RenameSource),
         KeyCode::Char('z') => Some(Action::DiarizeSource),
@@ -239,6 +246,7 @@ fn speakers_modal_key(key: &KeyEvent) -> Option<Action> {
         KeyCode::Char('c') => Some(Action::CloneSpeaker),
         KeyCode::Char('d') => Some(Action::DeleteSpeaker),
         KeyCode::Char('p') => Some(Action::PreviewSpeaker),
+        KeyCode::Char('r') => Some(Action::RenameSpeaker),
         _ => None,
     }
 }
@@ -305,6 +313,8 @@ fn sentences_key(key: &KeyEvent) -> Option<Action> {
                 Some(Action::MoveSentenceUp)
             } else if shift_char(key, 'R', 'r') {
                 Some(Action::RunAllPipeline)
+            } else if ctrl(key, 't') {
+                Some(Action::ChangeTargetSpeaker)
             } else {
                 None
             }
@@ -350,6 +360,14 @@ fn attempt_key(key: &KeyEvent) -> Option<Action> {
         _ => {
             if shift_char(key, 'P', 'p') {
                 Some(Action::PreviewSpan(0))
+            } else if ctrl(key, 'r') {
+                Some(Action::RerunSynth)
+            } else if ctrl(key, 'm') {
+                Some(Action::Rematch)
+            } else if ctrl(key, 'e') {
+                Some(Action::Rerender)
+            } else if ctrl(key, 't') {
+                Some(Action::ChangeTargetSpeaker)
             } else {
                 None
             }
